@@ -1,0 +1,145 @@
+/* Hallmark · redesign: full · theme: Refract · scope: app · Cash & credit liquidity snapshot */
+
+.card {
+  width: 100%;
+  flex: 1;
+}
+
+.hero {
+  margin: var(--space-xs) 0 0;
+  font: 300 var(--text-3xl) / 1.1 var(--display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+
+.bar {
+  display: flex;
+  gap: 3px;
+  height: 7px;
+  margin-top: var(--space-md);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.segBank {
+  background: var(--c1);
+}
+
+.segDeposit {
+  background: var(--c2);
+}
+
+.segCard {
+  background: var(--warn);
+}
+
+.list {
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+}
+
+.list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+.rowLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 10px 4px;
+  margin: 0 -4px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+
+.rowLink:hover {
+  background: var(--surface-2);
+}
+
+.rowLink:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dotBank {
+  background: var(--c1);
+}
+
+.dotDeposit {
+  background: var(--c2);
+}
+
+.dotCard {
+  background: var(--warn);
+}
+
+.name {
+  font-weight: 500;
+  color: var(--heading);
+}
+
+.count {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.duePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-tint);
+  color: var(--warn);
+  font: 600 var(--text-2xs) / 1.25 var(--sans);
+  white-space: nowrap;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .duePill {
+    padding-block: 4px;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.amt {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--heading);
+}
+
+.amt:global(.muted) {
+  color: var(--text-3);
+}

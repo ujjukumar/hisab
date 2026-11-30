@@ -5,6 +5,7 @@ import styles from './Card.module.css';
 
 /** A titled panel. `span` is the grid width in twelfths (4, 5, 7, 8 or 12). */
 export function Card({
+  id,
   title,
   sub,
   action,
@@ -13,6 +14,7 @@ export function Card({
   className = '',
   children,
 }: {
+  id?: string;
   title?: ReactNode;
   sub?: ReactNode;
   action?: ReactNode;
@@ -22,7 +24,7 @@ export function Card({
   children?: ReactNode;
 }) {
   return (
-    <article className={`${styles.card} ${span ? `s${span}` : ''} ${className}`}>
+    <article id={id} className={`${styles.card} ${span ? `s${span}` : ''} ${className}`}>
       {(title || action) && (
         <div className={styles.head}>
           <div>

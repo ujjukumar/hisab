@@ -250,6 +250,7 @@ function BudgetInput({
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter') {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       event.preventDefault();
       event.currentTarget.blur();
     } else if (event.key === 'Escape') {

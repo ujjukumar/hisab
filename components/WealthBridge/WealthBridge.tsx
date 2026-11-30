@@ -4,8 +4,7 @@ import styles from './WealthBridge.module.css';
 
 /**
  * How net worth got from the start of a period to today: what markets did to the
- * investments, and what money came in or went out. Each step is a bar floating at
- * its place on one scale, so the two causes compare at a glance.
+ * investments, and what money came in or went out. Rendered inside a calm subtle bar.
  */
 export function WealthBridge({
   start,
@@ -39,7 +38,7 @@ export function WealthBridge({
     },
     {
       key: 'money',
-      label: 'Money in and out',
+      label: 'Money in & out',
       value: money,
       from: start + market,
       tone: '',
@@ -50,21 +49,31 @@ export function WealthBridge({
     <figure className={styles.bridge} aria-label="How net worth changed in this period">
       <figcaption className={styles.ends}>
         <span>
-          {formatShortINR(start)} on {startLabel}
+          {startLabel} · <strong data-amount>{formatShortINR(start)}</strong>
         </span>
-        <span>{formatShortINR(end)} today</span>
+        <span>
+          Today · <strong data-amount>{formatShortINR(end)}</strong>
+        </span>
       </figcaption>
       <ul className={styles.steps}>
         {steps.map((step) => (
           <li key={step.key}>
-            <span className={styles.label}>{step.label}</span>
+            <span className={styles.label}>
+              <i
+                className={`${styles.dot} ${step.key === 'money' ? styles.money : step.tone}`}
+                aria-hidden="true"
+              />
+              {step.label}
+            </span>
             <span className={styles.track} aria-hidden="true">
               <i
                 className={`${styles.bar} ${step.key === 'money' ? styles.money : step.tone}`}
                 style={bar(step.from, step.from + step.value)}
               />
             </span>
-            <span className={`${styles.value} ${step.tone}`}>{formatINRSigned(step.value)}</span>
+            <span className={`${styles.value} ${step.tone}`} data-amount>
+              {formatINRSigned(step.value)}
+            </span>
           </li>
         ))}
       </ul>

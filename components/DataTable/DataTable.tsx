@@ -225,8 +225,14 @@ export function Amount({
 }) {
   return (
     <>
-      <span className={`${styles.cellMain} ${tone ?? ''}`}>{children}</span>
-      {sub && <span className={`${styles.cellSub} ${subTone ?? ''}`}>{sub}</span>}
+      <span className={`${styles.cellMain} ${tone ?? ''}`} data-amount>
+        {children}
+      </span>
+      {sub && (
+        <span className={`${styles.cellSub} ${subTone ?? ''}`} data-amount>
+          {sub}
+        </span>
+      )}
     </>
   );
 }

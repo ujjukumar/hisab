@@ -5,10 +5,10 @@
 
 .row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  padding-top: var(--space-xl);
+  padding-top: var(--space-lg);
 }
 
 .noStrip .row {

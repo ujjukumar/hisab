@@ -16,7 +16,11 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'sort'
-  | 'alert';
+  | 'alert'
+  | 'monitor'
+  | 'check'
+  | 'eye'
+  | 'eyeOff';
 
 const stroke = (size: number, width: number, join = false) => ({
   width: size,
@@ -111,6 +115,30 @@ const ICONS: Record<IconName, (props: SVGProps<SVGSVGElement>) => JSX.Element> =
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7.5v5" />
       <path d="M12 16.4h.01" />
+    </svg>
+  ),
+  monitor: (p) => (
+    <svg aria-hidden="true" {...stroke(18, 2, true)} {...p}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </svg>
+  ),
+  check: (p) => (
+    <svg aria-hidden="true" {...stroke(16, 2.4, true)} {...p}>
+      <path d="m5 12 5 5L20 7" />
+    </svg>
+  ),
+  eye: (p) => (
+    <svg aria-hidden="true" {...stroke(18, 2, true)} {...p}>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  ),
+  eyeOff: (p) => (
+    <svg aria-hidden="true" {...stroke(18, 2, true)} {...p}>
+      <path d="M3 3l18 18" />
+      <path d="M10.6 6.2A10.6 10.6 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.3 4.2" />
+      <path d="M6.7 6.7C3.8 8.7 2 12 2 12s3.5 6 10 6c1.8 0 3.3-.4 4.7-1" />
     </svg>
   ),
 };

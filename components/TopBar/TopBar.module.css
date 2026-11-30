@@ -1,18 +1,41 @@
-/* Hallmark · redesign: full · theme: Refract · scope: app · the shell, kept: wordmark, main nav, actions */
+/* Hallmark · redesign: full · theme: Refract · scope: app · sticky scroll-state bar + anchor-gliding nav pill */
 
 .topbar {
   position: sticky;
   top: env(safe-area-inset-top, 0px);
   z-index: var(--z-sticky-nav);
+  container-type: scroll-state;
+  container-name: topbar;
+}
+
+.barSurface {
   background: var(--page);
-  box-shadow: var(--bar-shadow);
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out);
+}
+
+@container topbar scroll-state(stuck: top) {
+  .barSurface {
+    background: color-mix(in oklab, var(--surface) 84%, transparent);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--bar-shadow);
+  }
+}
+
+@supports not (container-type: scroll-state) {
+  .barSurface {
+    background: color-mix(in oklab, var(--page) 92%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--bar-shadow);
+  }
 }
 
 .inner {
   display: flex;
   align-items: center;
   gap: var(--space-lg);
-  height: 64px;
+  min-block-size: 64px;
 }
 
 .brand {
@@ -37,6 +60,7 @@
 }
 
 .nav {
+  position: relative;
   display: flex;
   gap: var(--space-2xs);
   flex: 1;
@@ -44,13 +68,16 @@
 }
 
 .nav a {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-block-size: 36px;
   padding: 0 var(--space-md);
   font: 500 var(--text-md) / 1 var(--sans);
   color: var(--text-3);
   border-radius: var(--radius-pill);
+  border: 1px solid transparent;
   white-space: nowrap;
   text-decoration: none;
   transition:
@@ -63,20 +90,67 @@
   background: var(--surface-2);
 }
 
-.nav a:active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  .nav a:active {
+    transform: translateY(1px);
+  }
 }
 
 .nav a[aria-current='page'] {
   color: var(--heading);
-  background: var(--surface);
-  box-shadow: var(--edge-light), var(--shadow-card);
+}
+
+.nav a[aria-current='page']:hover {
+  background: transparent;
+}
+
+@supports (position-anchor: --nav-active) {
+  .nav:has(a[aria-current='page'])::before {
+    content: '';
+    position: absolute;
+    position-anchor: --nav-active;
+    inset-block-start: anchor(self-start);
+    inset-block-end: anchor(self-end);
+    inset-inline-start: anchor(self-start);
+    inset-inline-end: anchor(self-end);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--edge-light), var(--shadow-card);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .nav:has(a[aria-current='page'])::before {
+      transition: inset var(--dur-short) var(--ease-out);
+    }
+  }
+
+  .nav a[aria-current='page'] {
+    anchor-name: --nav-active;
+  }
+}
+
+@supports not (position-anchor: --nav-active) {
+  .nav a[aria-current='page'] {
+    background: var(--surface);
+    border-color: var(--line);
+    box-shadow: var(--edge-light), var(--shadow-card);
+  }
+}
+
+@media (forced-colors: active) {
+  .nav a[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 }
 
 .pill {
@@ -88,25 +162,111 @@
   white-space: nowrap;
 }
 
-.roundBtn,
+@supports (text-box: trim-both cap alphabetic) {
+  .pill {
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.utilityWrap {
+  position: relative;
+  display: inline-flex;
+}
+
 .avatar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 0;
+  border: 1px solid transparent;
   display: grid;
   place-items: center;
   padding: 0;
-}
-
-.roundBtn {
-  background: var(--surface-2);
-  color: var(--text-2);
-}
-
-.avatar {
   background: var(--avatar);
   color: var(--avatar-fg);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out);
+}
+
+.avatar:hover,
+.avatar[aria-expanded='true'] {
+  border-color: var(--line-strong);
+}
+
+.infoPop {
+  position: fixed;
+  inline-size: 236px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  box-shadow: var(--edge-light), var(--pop-shadow);
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .infoPop {
+    transition-property: opacity, translate, display, overlay;
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .infoPop {
+    transition-duration: 0.08s;
+  }
+}
+
+.infoPop:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 0;
+
+    @starting-style {
+      translate: 0 -4px;
+    }
+  }
+}
+
+@supports (position-area: block-end) {
+  .infoPop {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 8px;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .infoPop {
+    inset: auto;
+    margin: 0;
+  }
+}
+
+.infoPop strong {
+  display: block;
+  font: 600 var(--text-sm) / 1.3 var(--sans);
+  color: var(--heading);
+}
+
+.infoPop p {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  line-height: 1.45;
 }
 
 /* The single row only fits above the grid's 1060px collapse point; below that the nav
@@ -114,7 +274,7 @@
 @media (max-width: 1060px) {
   .inner {
     flex-wrap: wrap;
-    height: auto;
+    min-block-size: auto;
     gap: var(--space-xs) var(--space-sm);
     padding-top: var(--space-sm);
   }
@@ -144,7 +304,7 @@
 
 @media (max-width: 1060px) {
   .nav a {
-    min-height: 32px;
+    min-block-size: 32px;
     padding: 0 var(--space-sm);
   }
   .pill {

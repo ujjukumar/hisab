@@ -18,9 +18,13 @@ export function StatStrip({ stats, variant }: { stats: Stat[]; variant?: 'three'
         <div className={styles.stat} key={stat.label}>
           <p className={styles.label}>{stat.label}</p>
           <p className={styles.value}>
-            <span className={`${styles.big} ${stat.tone ?? ''}`}>{stat.value}</span>
+            <span className={`${styles.big} ${stat.tone ?? ''}`} data-amount>
+              {stat.value}
+            </span>
             {stat.aside !== undefined && (
-              <span className={`${styles.aside} ${stat.asideTone ?? ''}`}>{stat.aside}</span>
+              <span className={`${styles.aside} ${stat.asideTone ?? ''}`} data-amount>
+                {stat.aside}
+              </span>
             )}
           </p>
         </div>

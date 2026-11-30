@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
-  min-height: 40px;
+  min-block-size: 40px;
   border-radius: var(--radius-pill);
   padding: 0 var(--space-md);
   font: 500 var(--text-sm) / 1.2 var(--sans);
@@ -17,6 +17,12 @@
     border-color var(--dur-micro) var(--ease-out),
     box-shadow var(--dur-short) var(--ease-out),
     color var(--dur-micro) var(--ease-out);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .label {
+    text-box: trim-both cap alphabetic;
+  }
 }
 
 .primary {
@@ -42,9 +48,11 @@
   color: var(--primary);
 }
 
-.btn:active,
-.icon:active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled),
+  .icon:active:not(:disabled) {
+    transform: translateY(1px);
+  }
 }
 
 .btn[disabled],

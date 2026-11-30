@@ -12,6 +12,7 @@ import {
 import { Button, ButtonLink } from '@/components/Button/Button';
 import { Drawer, FieldPair } from '@/components/Drawer/Drawer';
 import { AmountField, FieldError, SelectField, TextField } from '@/components/Field/Field';
+import { Icon } from '@/components/Icon/Icon';
 import { Menu } from '@/components/Menu/Menu';
 import { Segmented } from '@/components/Segmented/Segmented';
 import { useToast } from '@/components/Toast/Toast';
@@ -114,11 +115,13 @@ export function PayCardButton({
   cardName,
   fromId,
   amount,
+  className,
 }: {
   cardId: number;
   cardName: string;
   fromId: number | null;
   amount: number;
+  className?: string;
 }) {
   const open = useContext(DrawerContext);
   const row: TxnRow = {
@@ -137,6 +140,19 @@ export function PayCardButton({
     toAccountName: cardName,
     investmentTxnId: null,
   };
+  if (className) {
+    return (
+      <button
+        type="button"
+        className={className}
+        aria-label={`Pay ${cardName} bill`}
+        onClick={() => open('duplicate', row)}
+      >
+        Pay
+        <Icon name="chevRight" />
+      </button>
+    );
+  }
   return (
     <Button variant="secondary" aria-label={`Pay ${cardName} bill`} onClick={() => open('duplicate', row)}>
       Pay

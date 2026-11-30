@@ -1,17 +1,16 @@
-/* Hallmark · redesign: full · theme: Refract · scope: app · a right-hand panel on <dialog>, white with a water-tinted shadow and a soft inner corner */
-/* A right-hand slide-in panel built on <dialog>, so focus trapping, Escape and
-   the inert backdrop come from the browser rather than from our own code. */
+/* Hallmark · redesign: full · theme: Refract · scope: app · right-hand <dialog> drawer with 100dvh safety and native top-layer animation */
 
 .drawer {
   position: fixed;
   inset: 0 0 0 auto;
   width: min(460px, 100%);
   max-width: none;
-  max-height: none;
-  height: 100%;
+  max-height: 100dvh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   border: 0;
+  border-inline-start: 1px solid var(--line);
   border-radius: var(--radius-card) 0 0 var(--radius-card);
   background: var(--surface);
   color: var(--text);
@@ -21,39 +20,61 @@
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   overflow: hidden;
-  transform: translateX(105%);
-  transition:
-    transform var(--dur-short) var(--ease-out),
-    overlay var(--dur-short) allow-discrete,
-    display var(--dur-short) allow-discrete;
+  opacity: 0;
+  transition-property: opacity, overlay, display;
+  transition-duration: var(--dur-short);
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+.drawer:modal {
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer {
+    transform: translateX(105%);
+    transition-property: opacity, transform, overlay, display;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    transition-duration: 0.1s;
+  }
 }
 
 .drawer[open] {
   display: flex;
-  transform: none;
-}
+  opacity: 1;
 
-@starting-style {
-  .drawer[open] {
-    transform: translateX(105%);
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: none;
+
+    @starting-style {
+      transform: translateX(105%);
+    }
   }
 }
 
 .drawer::backdrop {
   background: var(--backdrop);
   opacity: 0;
-  transition:
-    opacity var(--dur-short),
-    overlay var(--dur-short) allow-discrete,
-    display var(--dur-short) allow-discrete;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: opacity, overlay, display;
+  transition-duration: var(--dur-short);
+  transition-behavior: allow-discrete;
 }
 
 .drawer[open]::backdrop {
   opacity: 1;
-}
 
-@starting-style {
-  .drawer[open]::backdrop {
+  @starting-style {
     opacity: 0;
   }
 }
@@ -143,11 +164,13 @@
 
 .total .num {
   font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 460px) {
   .drawer {
     border-radius: 0;
+    border-inline-start: 0;
   }
 
   .two {
