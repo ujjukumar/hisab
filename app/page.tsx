@@ -1,23 +1,27 @@
 import Link from 'next/link';
+import { AccountsGroups, type AccountFilter } from '@/components/AccountsGroups/AccountsGroups';
 import { NeedsYou } from '@/components/AttentionStrip/AttentionStrip';
 import { BudgetBar } from '@/components/BudgetBar/BudgetBar';
 import { ButtonLink } from '@/components/Button/Button';
 import { Card, MoreLink } from '@/components/Card/Card';
-import { ChipLinks } from '@/components/Chips/Chips';
+import { SegmentedLinks } from '@/components/Chips/Chips';
 import { LineChart } from '@/components/charts/LineChart';
 import { PaceChart } from '@/components/charts/PaceChart';
 import {
   AddInvestmentButton,
   InvestmentDrawerProvider,
 } from '@/components/InvestmentDrawer/InvestmentDrawer';
+import { LiquidityCard } from '@/components/LiquidityCard/LiquidityCard';
 import { PageHead } from '@/components/PageHead/PageHead';
 import { Rows, type Row } from '@/components/Rows/Rows';
+import { SavedTip } from '@/components/SavedTip/SavedTip';
+import { Tag } from '@/components/Tag/Tag';
 import {
   AddTransactionButton,
   TransactionDrawerProvider,
 } from '@/components/TransactionDrawer/TransactionDrawer';
 import { WealthBridge } from '@/components/WealthBridge/WealthBridge';
-import { attentionItems, nextDueDate } from '@/lib/domain/attention';
+import { attentionItems } from '@/lib/domain/attention';
 import {
   addMonths,
   currentMonth,
@@ -69,7 +73,6 @@ import {
   financialYearStartMonth,
   priceUpdate,
 } from '@/lib/queries/settings';
-import { ACCOUNT_TYPE_LABELS } from '@/lib/validation/money';
 import styles from './page.module.css';
 
 /** The page's one period control. A week suits checking in a few times a week. */
@@ -82,10 +85,41 @@ const PAGE_PERIODS = [
 ] as const satisfies readonly { value: Period; label: string }[];
 const DEFAULT_PERIOD = '1w';
 
+const ACCT_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'bank', label: 'Banks' },
+  { value: 'card', label: 'Cards' },
+  { value: 'wallet', label: 'Wallets' },
+] as const satisfies readonly { value: AccountFilter; label: string }[];
+
+const TXN_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'expense', label: 'Spending' },
+  { value: 'income', label: 'Income' },
+] as const;
+
+type TxnQuickFilter = (typeof TXN_FILTERS)[number]['value'];
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = paramReader(await searchParams);
   const period: Period =
     PAGE_PERIODS.find((p) => p.value === params.one('period'))?.value ?? DEFAULT_PERIOD;
+  const acctFilter: AccountFilter =
+    ACCT_FILTERS.find((f) => f.value === params.one('acct'))?.value ?? 'all';
+  const txnFilter: TxnQuickFilter =
+    TXN_FILTERS.find((f) => f.value === params.one('txn'))?.value ?? 'all';
+
+  const dashHref = (next: { period?: Period; acct?: AccountFilter; txn?: TxnQuickFilter }) => {
+    const p = next.period ?? period;
+    const a = next.acct ?? acctFilter;
+    const t = next.txn ?? txnFilter;
+    const q = new URLSearchParams();
+    if (p !== DEFAULT_PERIOD) q.set('period', p);
+    if (a !== 'all') q.set('acct', a);
+    if (t !== 'all') q.set('txn', t);
+    const str = q.toString();
+    return str ? `/?${str}` : '/';
+  };
   const asOf = today();
   const month = currentMonth();
   const monthName = monthLabel(month).split(' ')[0]!;
@@ -153,12 +187,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const moved = periodRowsNow.filter((r) => !r.row.sold && r.gain !== 0);
   const moverRow = (r: (typeof moved)[number]): Row => ({
     key: String(r.row.asset.id),
-    name: <Link href={`/investments/${r.row.asset.id}`}>{r.row.asset.name}</Link>,
+    name: r.row.asset.name,
+    href: `/investments/${r.row.asset.id}`,
     amount:
       r.absolute === null
         ? formatINRSigned(r.gain)
         : `${formatINRSigned(r.gain)} (${formatPercent(r.absolute * 100)})`,
     tone: gainClass(r.gain),
+    badge: true,
   });
   const up = moved.filter((r) => r.gain > 0).sort((a, b) => b.gain - a.gain).slice(0, 3);
   const down = moved.filter((r) => r.gain < 0).sort((a, b) => a.gain - b.gain).slice(0, 3);
@@ -196,42 +232,31 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     .filter((r) => r.budget > 0)
     .sort((x, y) => y.spent / y.budget - x.spent / x.budget)
     .slice(0, 5);
+  const topDriver = [...b.rows, ...b.without]
+    .filter((c) => c.spent > 0)
+    .sort((x, y) => y.spent - x.spent)[0];
 
   /* ---------- accounts and cards ---------- */
   const hasCards = accounts.some((a) => a.type === 'card');
-  const accountRows: Row[] = [
-    ...accounts.map((a) => ({
-      key: String(a.id),
-      name: a.name,
-      sub:
-        a.type === 'card' && a.dueDay
-          ? `${ACCOUNT_TYPE_LABELS[a.type]}, bill due ${formatDay(nextDueDate(asOf, a.dueDay))}`
-          : ACCOUNT_TYPE_LABELS[a.type],
-      amount: formatINR(a.balance),
-    })),
-    {
-      key: 'total',
-      name: hasCards ? 'Total after card bills' : 'Total',
-      amount: formatINR(s.bankAndCash),
-      total: true,
-    },
-  ];
 
   /* ---------- latest transactions ---------- */
-  const categoryColor = new Map(listCategories().map((c) => [c.id, c.color]));
   const latest: Row[] = listTransactions({
     ...parseTxnFilters({}),
+    type: txnFilter === 'all' ? null : txnFilter,
     from: '1900-01-01',
     to: asOf,
-    limit: 5,
+    limit: 9,
   }).rows.map((r) => ({
     key: String(r.id),
     name: r.description,
-    sub: `${formatDay(r.date)}, ${r.type === 'transfer' ? `to ${r.toAccountName ?? ''}` : (r.accountName ?? '')}`,
-    color:
-      r.type === 'transfer' || !r.categoryId
-        ? 'var(--c-muted)'
-        : `var(--${categoryColor.get(r.categoryId) ?? 'c-muted'})`,
+    category: {
+      label: r.type === 'transfer' ? 'Transfer' : (r.categoryName ?? 'Uncategorised'),
+      color:
+        r.type === 'transfer' || !r.categoryColor
+          ? 'var(--c-muted)'
+          : `var(--${r.categoryColor})`,
+    },
+    sub: `${formatDay(r.date)}, ${r.type === 'transfer' ? `to ${r.toAccountName ?? 'Investments'}` : (r.accountName ?? 'Investments')}`,
     amount:
       r.type === 'income'
         ? `+${formatINR(r.amount)}`
@@ -251,19 +276,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <PageHead
           title="Dashboard"
           sub={formatDate(asOf)}
-          actions={
-            <>
-              <ChipLinks
-                label="Period"
-                items={PAGE_PERIODS.map((p) => ({
-                  href: p.value === DEFAULT_PERIOD ? '/' : `/?period=${p.value}`,
-                  label: p.label,
-                  current: p.value === period,
-                }))}
-              />
-              <AddTransactionButton />
-            </>
-          }
+          actions={<AddTransactionButton />}
         />
 
         <div className="wrap page-body">
@@ -295,10 +308,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </Card>
             )}
 
-            <Card span={8} title="Net worth" footer={<MoreLink href="/investments">See investments</MoreLink>}>
+            <Card
+              span={8}
+              className={styles.heroCard}
+              title="Net worth"
+              action={
+                <SegmentedLinks
+                  label="Net worth period"
+                  items={PAGE_PERIODS.map((p) => ({
+                    href: dashHref({ period: p.value }),
+                    label: p.label,
+                    current: p.value === period,
+                  }))}
+                />
+              }
+              footer={<MoreLink href="/investments">See investments</MoreLink>}
+            >
               <div className={styles.worth}>
-                <strong className={styles.worthValue}>{formatShortINR(netWorth)}</strong>
-                <span className={`${styles.worthChange} ${gainClass(worthChange)}`}>
+                <strong className={styles.worthValue} data-amount>
+                  {formatShortINR(netWorth)}
+                </strong>
+                <span className={`${styles.worthBadge} ${gainClass(worthChange)}`} data-amount>
                   {formatINRSigned(worthChange)}
                 </span>
                 <span className={styles.worthOver}>over {PERIOD_LABELS[period]}</span>
@@ -323,11 +353,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <div className={styles.moved}>
                   <section aria-labelledby="moved-up">
                     <h3 id="moved-up">Rose most</h3>
-                    {up.length ? <Rows rows={up.map(moverRow)} /> : <p className={styles.none}>Nothing rose.</p>}
+                    {up.length ? (
+                      <Rows rows={up.map(moverRow)} compact />
+                    ) : (
+                      <p className={styles.none}>Nothing rose.</p>
+                    )}
                   </section>
-                  <section aria-labelledby="moved-down">
+                  <section aria-labelledby="moved-down" className={styles.movedCol}>
                     <h3 id="moved-down">Fell most</h3>
-                    {down.length ? <Rows rows={down.map(moverRow)} /> : <p className={styles.none}>Nothing fell.</p>}
+                    {down.length ? (
+                      <Rows rows={down.map(moverRow)} compact />
+                    ) : (
+                      <p className={styles.none}>Nothing fell.</p>
+                    )}
                   </section>
                 </div>
               ) : (
@@ -335,41 +373,72 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               )}
             </Card>
 
-            <NeedsYou items={attention} payFrom={payFrom} />
+            <div className={`s4 ${styles.railStack}`}>
+              <NeedsYou items={attention} payFrom={payFrom} />
+              <LiquidityCard
+                total={s.bankAndCash}
+                accounts={accounts}
+                asOf={asOf}
+                periodParam={period === DEFAULT_PERIOD ? undefined : period}
+              />
+            </div>
 
             <Card
               span={12}
-              title={`${monthName} so far`}
+              title={
+                <span className={styles.titleRow}>
+                  <span>{monthName} so far</span>
+                  <Tag tone="neutral">
+                    Day {day} of {monthDays}
+                  </Tag>
+                </span>
+              }
               footer={<MoreLink href="/money/budgets">Manage budgets</MoreLink>}
             >
               <dl className={styles.figures}>
-                <div>
+                <div className={styles.figureTile}>
                   <dt>Spent</dt>
-                  <dd>{formatINR(s.spending)}</dd>
-                  <dd className={styles.figureSub}>
+                  <dd data-amount>{formatINR(s.spending)}</dd>
+                  <dd className={styles.figureSub} data-amount>
                     {b.budget ? `of ${formatINR(b.budget)} budget` : 'No budget set'}
                   </dd>
                 </div>
-                <div>
+                <div className={styles.figureTile}>
                   <dt>{left >= 0 ? 'Left to spend' : 'Over budget'}</dt>
-                  <dd className={left < 0 ? 'neg' : undefined}>
+                  <dd className={left < 0 ? 'neg' : undefined} data-amount>
                     {b.budget ? formatINR(Math.abs(left)) : 'No budget set'}
                   </dd>
-                  <dd className={styles.figureSub}>
+                  <dd className={styles.figureSub} data-amount>
                     {b.budget && left > 0
                       ? `About ${formatINR(Math.floor(left / daysLeft))} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`
                       : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in ${monthName}`}
                   </dd>
                 </div>
-                <div>
+                <div className={styles.figureTile}>
                   <dt>Earned</dt>
-                  <dd>{formatINR(s.income)}</dd>
+                  <dd data-amount>{formatINR(s.income)}</dd>
+                  <dd className={styles.figureSub}>This month</dd>
                 </div>
-                <div>
-                  <dt>Saved</dt>
-                  <dd className={gainClass(s.saved)}>{formatINR(s.saved)}</dd>
+                <div className={styles.figureTile}>
+                  <dt className={styles.savedHead}>
+                    <span>Saved</span>
+                    {s.saved < 0 && topDriver && (
+                      <SavedTip name={topDriver.name} spent={topDriver.spent} />
+                    )}
+                  </dt>
+                  <dd className={gainClass(s.saved)} data-amount>
+                    {formatINR(s.saved)}
+                  </dd>
                   <dd className={styles.figureSub}>
-                    {s.savingsRate === null ? 'No income yet' : `${Math.round(s.savingsRate)}% of income`}
+                    {s.savingsRate === null ? (
+                      'No income yet'
+                    ) : s.saved < 0 ? (
+                      <span className={styles.savedNegPill} data-amount>
+                        {Math.round(s.savingsRate)}% of income
+                      </span>
+                    ) : (
+                      <span data-amount>{Math.round(s.savingsRate)}% of income</span>
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -385,7 +454,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     lastLabel={monthLabel(lastMonth).split(' ')[0]!}
                   />
                 </section>
-                <section aria-labelledby="closest-title">
+                <section aria-labelledby="closest-title" className={styles.closestCol}>
                   <h3 id="closest-title">Closest to budget</h3>
                   {closest.length ? (
                     <div className={styles.budgets}>
@@ -406,24 +475,63 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Card>
 
             <Card
+              id="accounts-cards"
               span={5}
               title="Accounts and cards"
+              action={
+                accounts.length > 0 ? (
+                  <SegmentedLinks
+                    label="Filter accounts"
+                    items={ACCT_FILTERS.map((f) => ({
+                      href: dashHref({ acct: f.value }),
+                      label: f.label,
+                      current: f.value === acctFilter,
+                    }))}
+                  />
+                ) : undefined
+              }
               footer={<MoreLink href="/money/accounts">Manage accounts</MoreLink>}
             >
-              <Rows rows={accountRows} />
+              <AccountsGroups
+                accounts={accounts}
+                filter={acctFilter}
+                asOf={asOf}
+                totalAfterBills={s.bankAndCash}
+                hasCards={hasCards}
+              />
             </Card>
 
             <Card
               span={7}
               title="Latest transactions"
+              action={
+                <SegmentedLinks
+                  label="Filter transactions"
+                  items={TXN_FILTERS.map((f) => ({
+                    href: dashHref({ txn: f.value }),
+                    label: f.label,
+                    current: f.value === txnFilter,
+                  }))}
+                />
+              }
               footer={<MoreLink href="/money">See all transactions</MoreLink>}
             >
               {latest.length ? (
-                <Rows rows={latest} />
+                <Rows rows={latest} compact />
               ) : (
                 <div className={styles.empty}>
-                  <p>No transactions yet.</p>
-                  <AddTransactionButton />
+                  <p>
+                    {txnFilter === 'all'
+                      ? 'No transactions yet.'
+                      : `No ${txnFilter === 'income' ? 'income' : 'spending'} transactions yet.`}
+                  </p>
+                  {txnFilter === 'all' ? (
+                    <AddTransactionButton />
+                  ) : (
+                    <ButtonLink href={dashHref({ txn: 'all' })} variant="secondary">
+                      Show all transactions
+                    </ButtonLink>
+                  )}
                 </div>
               )}
             </Card>

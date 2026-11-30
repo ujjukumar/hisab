@@ -257,6 +257,9 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
         ))}
       </SelectField>
       {error('type')}
+      <p className="footnote" id="h-opening-balance" style={{ margin: '0 0 -10px' }}>
+        For a credit card, enter what you owe as a negative amount, for example −18,640.
+      </p>
       <FieldPair>
         <TextField
           label="Opening balance (₹)"
@@ -266,6 +269,9 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
           placeholder="0"
           defaultValue={row ? paiseToInput(row.openingBalance) : ''}
           {...describe('openingBalance')}
+          aria-describedby={
+            errors.openingBalance ? 'h-opening-balance e-openingBalance' : 'h-opening-balance'
+          }
         />
         <TextField
           label="Balance on"
@@ -277,11 +283,11 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
       </FieldPair>
       {error('openingBalance')}
       {error('openingDate')}
-      <p className="footnote">
-        For a credit card, enter what you owe as a negative amount, for example −18,640.
-      </p>
       {type === 'card' && (
         <>
+          <p className="footnote" id="h-due-day" style={{ margin: '0 0 -10px' }}>
+            The day of the month the card bill is due. The Dashboard reminds you a week before.
+          </p>
           <TextField
             label="Bill due day (optional)"
             name="dueDay"
@@ -290,11 +296,9 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
             placeholder="5"
             defaultValue={row?.dueDay ?? ''}
             {...describe('dueDay')}
+            aria-describedby={errors.dueDay ? 'h-due-day e-dueDay' : 'h-due-day'}
           />
           {error('dueDay')}
-          <p className="footnote">
-            The day of the month the card bill is due. The Dashboard reminds you a week before.
-          </p>
         </>
       )}
       <TextField

@@ -41,7 +41,9 @@ function TipRow({ color, label, value, tone }: TipRowData) {
         {color && <i className="dot" style={{ background: color }} />}
         {label}
       </span>
-      <span className={`${styles.v} ${tone ?? ''}`}>{value}</span>
+      <span className={`${styles.v} ${tone ?? ''}`} data-amount>
+        {value}
+      </span>
     </div>
   );
 }

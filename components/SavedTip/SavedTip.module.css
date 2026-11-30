@@ -1,0 +1,99 @@
+/* Hallmark · redesign: full · theme: Refract · scope: app · toggletip explaining negative savings driver */
+
+.wrap {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.btn {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-3);
+  font: 600 var(--text-2xs) / 1 var(--sans);
+  cursor: pointer;
+  transition:
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.btn:hover,
+.btn[aria-expanded='true'] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tip {
+  position: fixed;
+  inline-size: max-content;
+  max-inline-size: min(260px, calc(100vw - 24px));
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: var(--edge-light), var(--pop-shadow);
+  font: 400 var(--text-xs) / 1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tip {
+    transition-property: opacity, translate, display, overlay;
+    translate: 0 4px;
+  }
+}
+
+.tip:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 0;
+
+    @starting-style {
+      translate: 0 4px;
+    }
+  }
+}
+
+@supports (position-area: block-start) {
+  .tip {
+    inset: auto;
+    margin: 0;
+    margin-block-end: 8px;
+    position-area: block-start span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+
+@supports not (position-area: block-start) {
+  .tip {
+    inset: auto;
+    margin: 0;
+  }
+}
+
+.tip strong {
+  color: var(--heading);
+  font-weight: 600;
+}

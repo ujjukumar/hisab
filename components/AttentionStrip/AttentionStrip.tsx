@@ -1,27 +1,39 @@
 import Link from 'next/link';
 import { Card } from '@/components/Card/Card';
 import { Icon } from '@/components/Icon/Icon';
+import { Tag } from '@/components/Tag/Tag';
 import { PayCardButton } from '@/components/TransactionDrawer/TransactionDrawer';
 import type { AttentionItem } from '@/lib/domain/attention';
 import styles from './AttentionStrip.module.css';
 
 /**
- * The Dashboard's "Needs you" rail: each thing the owner can put right, with the one
- * action that does it. Card bills open a filled-in payment; the rest link to the page
- * that fixes them. A quiet week says so in one line.
+ * The Dashboard's "Needs you" rail: each thing the owner can put right, with a single
+ * unified secondary action pill. A quiet week renders a slim single-row confirmation.
  */
 export function NeedsYou({
   items,
   payFrom,
+  span,
 }: {
   items: AttentionItem[];
   /** The account a card bill is paid from by default: the first bank account. */
   payFrom: number | null;
+  span?: 4;
 }) {
   return (
-    <Card title="Needs you" span={4} className={styles.rail}>
+    <Card
+      title="Needs you"
+      action={items.length > 0 ? <Tag tone="neutral">{items.length}</Tag> : undefined}
+      span={span}
+      className={styles.rail}
+    >
       {items.length === 0 ? (
-        <p className={styles.quiet}>Nothing needs you right now.</p>
+        <p className={styles.quiet}>
+          <span className={styles.quietIcon} aria-hidden="true">
+            <Icon name="check" />
+          </span>
+          <span>All caught up</span>
+        </p>
       ) : (
         <ul className={styles.list}>
           {items.map((item) => (
@@ -33,6 +45,7 @@ export function NeedsYou({
                   cardName={item.pay.name}
                   fromId={payFrom}
                   amount={item.pay.amount}
+                  className={styles.action}
                 />
               ) : (
                 <Link className={styles.action} href={item.href}>

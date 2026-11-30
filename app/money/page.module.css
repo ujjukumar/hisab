@@ -96,6 +96,11 @@
     content: 'Account';
   }
 
+  .txStack tbody tr:nth-child(n + 12) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 5.5rem;
+  }
+
   .txStack tfoot {
     display: block;
   }

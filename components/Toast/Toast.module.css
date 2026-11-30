@@ -3,7 +3,7 @@
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  transform: translate(-50%, 16px);
+  transform: translateX(-50%);
   background: var(--toast-bg);
   color: var(--toast-fg);
   padding: var(--space-sm) var(--space-lg);
@@ -11,9 +11,7 @@
   font-size: var(--text-cell);
   opacity: 0;
   pointer-events: none;
-  transition:
-    opacity var(--dur-short) var(--ease-out),
-    transform var(--dur-short) var(--ease-out);
+  transition: opacity var(--dur-short) var(--ease-out);
   z-index: var(--z-toast);
   max-width: calc(100% - 32px);
   box-shadow: var(--pop-shadow);
@@ -21,8 +19,20 @@
 
 .toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    transform: translate(-50%, 16px);
+    transition:
+      opacity var(--dur-short) var(--ease-out),
+      transform var(--dur-short) var(--ease-out);
+  }
+
+  .toast.show {
+    transform: translate(-50%, 0);
+  }
 }
 
 .action {

@@ -26,8 +26,8 @@
 
 .panelHead {
   position: sticky;
-  /* clears the TopBar's 64px banner, which is sticky too */
-  top: calc(64px + env(safe-area-inset-top, 0px));
+  /* Flush at the top of .panels (scroll container from overflow-x: auto) */
+  top: 0;
   z-index: 5;
   background: var(--surface);
   border-bottom: 1px solid var(--line);

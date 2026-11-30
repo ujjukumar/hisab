@@ -25,12 +25,19 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   margin: 0;
   background: var(--page);
   color: var(--text);
   font: 400 var(--text-md) / 1.55 var(--sans);
-  font-variant-numeric: tabular-nums;
+  font-size-adjust: from-font;
+  font-variant-numeric: tabular-nums lining-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
@@ -42,6 +49,7 @@ h3 {
   font-family: var(--display);
   font-weight: 400;
   letter-spacing: var(--tracking-display);
+  font-size-adjust: from-font;
   color: var(--heading);
   overflow-wrap: break-word;
   min-width: 0;
@@ -53,7 +61,7 @@ p {
 }
 
 ::selection {
-  background: color-mix(in oklch, var(--primary) 22%, transparent);
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
 }
 
 button,
@@ -79,7 +87,7 @@ a {
 
 /* ---------- layout ---------- */
 .wrap {
-  max-width: 1440px;
+  max-width: 1320px;
   margin: 0 auto;
   padding-inline: var(--space-xl);
 }
@@ -98,7 +106,7 @@ a {
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--space-lg);
+  gap: var(--space-grid);
 }
 
 .s4 {
@@ -123,6 +131,11 @@ a {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.stack > *:nth-child(n + 2) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 24rem;
+}
+
 /* ---------- shared utilities ---------- */
 .pos {
   color: var(--gain);
@@ -142,12 +155,18 @@ a {
   display: inline-block;
 }
 
+/* Privacy mask mode obscures rupee amounts without changing formatting or DOM structure. */
+:root[data-privacy='masked'] [data-amount] {
+  filter: blur(7px);
+  user-select: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -199,11 +218,5 @@ a {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-    animation: none !important;
-  }
-}
+/* Spatial motion is gated per-component via @media (prefers-reduced-motion: no-preference);
+   non-motion color and opacity feedback stays responsive without a blanket transition reset. */

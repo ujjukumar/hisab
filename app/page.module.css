@@ -5,11 +5,22 @@
 /* Hallmark · dropped unnamed select 1, #movers-period, #movers-group, #movers-sort, #returns-duration, alloc-by, cash-range, returns-duration, spend-by, worth-range · one page period replaces each card's own period and view controls, as the owner agreed */
 /* Hallmark · dropped october 2026, allocation, top gainers & losers, gaining most, losing most, returns by investment type, income vs spending, where your money went, budgets, recent transactions, accounts · Allocation and returns live on Investments, income vs spending and categories on Reports; the rest became Rose most, Fell most, Closest to budget, Latest transactions and Accounts and cards */
 
+.heroCard {
+  box-shadow: var(--edge-light), var(--shadow-cast);
+}
+
+.railStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-grid);
+  align-self: stretch;
+}
+
 .worth {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2xs) var(--space-sm);
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
   margin-top: var(--space-sm);
 }
 
@@ -20,20 +31,51 @@
   font-variant-numeric: tabular-nums;
 }
 
-.worthChange {
-  font: 600 var(--text-lg)/1.2 var(--sans);
+.worthBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font: 600 var(--text-sm) / 1.2 var(--sans);
   font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .worthBadge {
+    padding-block: 6px;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.worthBadge:global(.pos) {
+  background: var(--gain-tint);
+  color: var(--gain);
+}
+
+.worthBadge:global(.neg) {
+  background: var(--loss-tint);
+  color: var(--loss);
 }
 
 .worthOver {
+  font-size: var(--text-sm);
   color: var(--text-3);
 }
 
 .moved {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--space-xl);
+  gap: var(--space-md) var(--space-lg);
   margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--line);
+}
+
+.movedCol {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-lg);
 }
 
 .moved h3,
@@ -54,21 +96,40 @@
   margin-top: calc(var(--space-md) + var(--space-sm));
 }
 
+.titleRow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
 .figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-md) var(--space-xl);
+  gap: var(--space-sm);
   margin: var(--space-md) 0 0;
 }
 
-.figures div {
+.figureTile {
   min-width: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
 }
 
 .figures dt {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--text-3);
+  text-wrap: balance;
+}
+
+.savedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
 }
 
 .figures dd {
@@ -87,17 +148,41 @@
 }
 
 .figures .figureSub {
-  font: 400 var(--text-sm)/1.4 var(--sans);
+  margin-top: var(--space-2xs);
+  font: 400 var(--text-xs)/1.4 var(--sans);
   color: var(--text-3);
+}
+
+.savedNegPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--loss-tint);
+  color: var(--loss);
+  font: 600 var(--text-2xs) / 1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .savedNegPill {
+    padding-block: 4px;
+    text-box: trim-both cap alphabetic;
+  }
 }
 
 .month {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: var(--space-xl);
+  gap: var(--space-lg);
   margin-top: var(--space-lg);
   padding-top: var(--space-lg);
   border-top: 1px solid var(--line);
+}
+
+.closestCol {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-lg);
 }
 
 .budgets {
@@ -183,7 +268,7 @@
   }
 }
 
-@media (max-width: 1060px) {
+@container (max-width: 820px) {
   .figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -191,11 +276,45 @@
   .month {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .closestCol {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+    padding-top: var(--space-lg);
+    border-top: 1px solid var(--line);
+  }
 }
 
-@media (max-width: 560px) {
+@container (max-width: 440px) {
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1060px) {
+  .railStack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 680px) {
+  .railStack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 520px) {
   .moved {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-md);
+  }
+
+  .movedCol {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--line);
   }
 }

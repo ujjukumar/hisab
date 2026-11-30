@@ -47,6 +47,10 @@
   padding-right: 36px;
 }
 
+.field select::picker-icon {
+  display: none;
+}
+
 .select::after {
   content: '';
   position: absolute;
@@ -71,8 +75,18 @@
   outline-offset: 1px;
 }
 
-.field[data-invalid='true'] {
+.field[data-invalid='true'],
+.field:has(:is(:user-invalid, [aria-invalid='true'])) {
   border-color: var(--loss);
+}
+
+.field input:is(:autofill, :-webkit-autofill),
+.field select:is(:autofill, :-webkit-autofill) {
+  box-shadow:
+    inset 0 0 0 2px var(--primary-soft),
+    inset 0 0 0 100vmax var(--surface);
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
 }
 
 .range {

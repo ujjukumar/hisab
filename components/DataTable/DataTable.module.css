@@ -3,6 +3,7 @@
 
 .tableCard {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: var(--edge-light), var(--shadow-card);
   overflow: hidden;
@@ -51,6 +52,7 @@
   vertical-align: bottom;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+  text-wrap: balance;
 }
 
 .tbl th:global(.l),

@@ -64,6 +64,7 @@ export function SmsShortcutsDrawer({ open, onClose }: { open: boolean; onClose: 
           role="switch"
           checked={enabled}
           onChange={(event) => setEnabled(event.target.checked)}
+          {...({ switch: '' } as Record<string, string>)}
         />
         Use keyboard shortcuts on this page
       </label>

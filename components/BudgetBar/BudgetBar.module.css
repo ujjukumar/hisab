@@ -1,4 +1,5 @@
-/* Hallmark · redesign: full · theme: Refract · scope: app · budget rows with a rounded fill on a pale track */
+/* Hallmark · redesign: full · theme: Refract · scope: app · budget rows with semantic threshold fill and remaining/percent badge */
+
 .budget {
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--line);
@@ -6,14 +7,17 @@
 
 .budget:last-child {
   border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   font-size: var(--text-sm);
   margin-bottom: var(--space-xs);
+  flex-wrap: wrap;
 }
 
 .name {
@@ -21,10 +25,18 @@
   color: var(--heading);
 }
 
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-inline-start: auto;
+}
+
 .amt {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  font-size: var(--text-xs);
 }
 
 .amt b {
@@ -34,6 +46,38 @@
 
 .amt.over,
 .amt.over b {
+  color: var(--loss);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font: 600 var(--text-2xs) / 1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .badge {
+    padding-block: 4px;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.badge_normal {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.badge_warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.badge_danger {
+  background: var(--loss-tint);
   color: var(--loss);
 }
 
@@ -51,6 +95,10 @@
   background: var(--primary);
 }
 
-.bar.over i {
+.bar_warn i {
+  background: var(--warn);
+}
+
+.bar_danger i {
   background: var(--loss);
 }

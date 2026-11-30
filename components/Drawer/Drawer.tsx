@@ -6,8 +6,8 @@ import styles from './Drawer.module.css';
 
 /**
  * The side panel used for every add and edit form.
- * It is a native <dialog>, so the browser handles focus trapping, Escape and
- * making the rest of the page inert.
+ * Built on native `<dialog>` with `showModal()`, so focus trapping, inert background,
+ * Escape / Android back dismissal, and focus restoration come from the browser.
  */
 export function Drawer({
   open,
@@ -23,6 +23,7 @@ export function Drawer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -32,6 +33,17 @@ export function Drawer({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  const isOutside = (clientX: number, clientY: number) => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return false;
+    return (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    );
+  };
+
   return (
     <dialog
       ref={ref}
@@ -39,8 +51,22 @@ export function Drawer({
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={onClose}
-      // The panel fills the dialog box, so a click that lands on the dialog itself is on the backdrop.
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onPointerDown={(event) => {
+        pressedOutsideRef.current =
+          !('closedBy' in HTMLDialogElement.prototype) &&
+          isOutside(event.clientX, event.clientY);
+      }}
+      onPointerUp={(event) => {
+        if (
+          !('closedBy' in HTMLDialogElement.prototype) &&
+          pressedOutsideRef.current &&
+          isOutside(event.clientX, event.clientY)
+        ) {
+          onClose();
+        }
+        pressedOutsideRef.current = false;
+      }}
+      {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className={styles.head}>
         <h2 className={styles.title} id={titleId}>
@@ -66,7 +92,9 @@ export function FormTotal({ label, value }: { label: ReactNode; value: ReactNode
   return (
     <div className={styles.total}>
       <span>{label}</span>
-      <span className={styles.num}>{value}</span>
+      <span className={styles.num} data-amount>
+        {value}
+      </span>
     </div>
   );
 }

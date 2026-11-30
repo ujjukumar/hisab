@@ -536,16 +536,17 @@ function AssetFields({
       {error('accountRef')}
       {type === 'mutual_fund' && (
         <>
+          <p className={styles.hint} id="h-nav-start">
+            Leave blank for existing funds. Past-price fetch skips dates before this date.
+          </p>
           <TextField
             label="First NAV date (NFO only)"
             name="navStartDate"
             type="date"
             defaultValue={asset?.navStartDate ?? ''}
             {...describe('navStartDate')}
+            aria-describedby={error('navStartDate') ? 'h-nav-start e-navStartDate' : 'h-nav-start'}
           />
-          <p className={styles.hint}>
-            Leave blank for existing funds. Past-price fetch skips dates before this date.
-          </p>
           {error('navStartDate')}
         </>
       )}
@@ -619,6 +620,9 @@ function AssetForm({ asset, onDone }: { asset: AssetOption; onDone: () => void }
       style={{ display: 'contents' }}
     >
       <AssetFields asset={asset} type={type} onType={setType} describe={describe} error={error} />
+      <p className={styles.hint} id="h-symbol">
+        The ISIN, for example INF000XX0000. Needed for automatic prices.
+      </p>
       <TextField
         label="Symbol or code (optional)"
         name="symbol"
@@ -628,9 +632,6 @@ function AssetForm({ asset, onDone }: { asset: AssetOption; onDone: () => void }
         {...describe('symbol')}
         aria-describedby={error('symbol') ? 'h-symbol e-symbol' : 'h-symbol'}
       />
-      <p className={styles.hint} id="h-symbol">
-        The ISIN, for example INF000XX0000. Needed for automatic prices.
-      </p>
       {error('symbol')}
       <TextField
         label="Note (optional)"
@@ -702,6 +703,9 @@ function UpdatesForm({
         const bad = 'invalid' in describe(key);
         return (
           <div key={a.id} style={{ display: 'contents' }}>
+            <p className={styles.hint} id={`h-${a.id}`}>
+              {lastKnown(a)}
+            </p>
             <TextField
               label={a.valuation === 'manual' ? `${a.name} (₹)` : a.name}
               name={key}
@@ -712,9 +716,6 @@ function UpdatesForm({
               invalid={bad}
               aria-describedby={bad ? `h-${a.id} e-${key}` : `h-${a.id}`}
             />
-            <p className={styles.hint} id={`h-${a.id}`}>
-              {lastKnown(a)}
-            </p>
             {error(key)}
           </div>
         );

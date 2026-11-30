@@ -25,13 +25,19 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var m=document.querySelector('meta[name="color-scheme"]');var s=localStorage.getItem('hisaab-theme');if(s==='light'||s==='dark'){if(m)m.content=s;document.documentElement.dataset.theme=s;}else{var c=document.cookie.split(';').some(function(x){return x.trim().indexOf('hisaab-theme=')===0;});if(!c){if(m)m.content='light dark';delete document.documentElement.dataset.theme;}}if(localStorage.getItem('hisaab-privacy')==='masked'){document.documentElement.dataset.privacy='masked';}}catch(e){}})();`;
+
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [sampleData, cookieStore] = await Promise.all([isSampleData(), cookies()]);
   const savedTheme = cookieStore.get('hisaab-theme')?.value;
   const theme: Theme | null = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : null;
 
   return (
-    <html lang="en-IN" className={fontClassNames} data-theme={theme ?? undefined}>
+    <html lang="en-IN" className={fontClassNames} data-theme={theme ?? undefined} suppressHydrationWarning>
+      <head>
+        <meta name="color-scheme" content={theme ?? 'light dark'} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>
         <ToastProvider>
           <PriceJobProvider>

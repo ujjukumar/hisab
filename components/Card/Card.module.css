@@ -1,12 +1,14 @@
 /* Hallmark · redesign: full · theme: Refract · scope: app · one container recipe: a clear white panel, light top edge, water-tinted shadow */
 .card {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: var(--edge-light), var(--shadow-card);
   padding: var(--space-lg) 28px;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
   --field-label-bg: var(--surface);
 }
 
@@ -32,8 +34,18 @@
 }
 
 .foot {
+  position: relative;
   margin-top: auto;
-  padding-top: var(--space-lg);
+  padding-top: calc(var(--space-md) + var(--space-sm));
+}
+
+.foot::before {
+  content: '';
+  position: absolute;
+  top: var(--space-md);
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
 }
 
 .moreLink {
@@ -59,6 +71,6 @@
 @media (max-width: 760px) {
   .card {
     padding: var(--space-md);
-    border-radius: 18px;
+    border-radius: var(--radius-card);
   }
 }
