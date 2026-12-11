@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type PointerEvent } from 'react';
+import { usePrivacyMasked } from '@/components/PrivacyToggle/PrivacyToggle';
 import { axisLabel, formatShortINR, niceScale } from '@/lib/domain/format';
 import type { Paise } from '@/lib/domain/money';
 import styles from './Chart.module.css';
@@ -39,6 +40,7 @@ export function PaceChart({
   const box = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const width = useWidth(box);
+  const masked = usePrivacyMasked();
   const [at, setAt] = useState<number | null>(null);
 
   const now = running(thisMonth);
@@ -100,7 +102,11 @@ export function PaceChart({
         height={H}
         viewBox={`0 0 ${width} ${H}`}
         role="img"
-        aria-label={`Spending so far: ${formatShortINR(now.at(-1) ?? 0)} by day ${now.length}, against ${formatShortINR(before[Math.min(now.length, before.length) - 1] ?? 0)} by the same day of ${lastLabel}${budget ? ` and a budget of ${formatShortINR(budget)}` : ''}`}
+        aria-label={
+          masked
+            ? 'Spending pace chart (amounts hidden)'
+            : `Spending so far: ${formatShortINR(now.at(-1) ?? 0)} by day ${now.length}, against ${formatShortINR(before[Math.min(now.length, before.length) - 1] ?? 0)} by the same day of ${lastLabel}${budget ? ` and a budget of ${formatShortINR(budget)}` : ''}`
+        }
         onPointerLeave={() => setAt(null)}
       >
         <defs>
@@ -123,7 +129,7 @@ export function PaceChart({
                 stroke="var(--grid)"
                 strokeDasharray={k === 0 ? undefined : '3 4'}
               />
-              <text x={M.l - 8} y={yy + 4} textAnchor="end">
+              <text x={M.l - 8} y={yy + 4} textAnchor="end" data-amount>
                 {axisLabel(v)}
               </text>
             </g>

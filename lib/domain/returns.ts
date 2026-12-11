@@ -1,8 +1,16 @@
-import { GROUPS, type GroupKey } from './assets';
+import { groupOf, GROUPS, type GroupKey } from './assets';
 import { Decimal } from 'decimal.js';
 import { addDays, addMonths, daysBetween, daysInMonth, isValidDate, makeDate, monthOf, parts, type IsoDate } from './dates';
+import {
+  byDateThenId,
+  createHoldingState,
+  isSold,
+  snapshotHolding,
+  stepHolding,
+} from './holdings';
 import { periodStart } from './performance';
 import { buildPortfolio, type PortfolioData } from './portfolio';
+import { valueOn } from './valuation';
 
 export const RETURN_RANGES = [
   ['ytd', 'YTD'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'],
@@ -84,47 +92,130 @@ export function returnDates(
 /** Gain on starting value and money paid in, using the same cash flows as periodRows. */
 export function returnSeries(data: PortfolioData, to: IsoDate, from: IsoDate | null): ReturnPoint[] {
   const first = data.txns.reduce<IsoDate | null>(
-    (earliest, txn) => earliest === null || txn.date < earliest ? txn.date : earliest,
+    (earliest, txn) => (earliest === null || txn.date < earliest ? txn.date : earliest),
     null,
   );
   if (!first || first > to) return [];
-  const atStart = from ? buildPortfolio(data, from) : [];
-  const startValues = new Map(atStart.map((row) => [row.asset.id, row.value]));
-  const startBooked = new Map(atStart.map((row) => [row.asset.id, row.holding.realised]));
-  const startIncome = new Map(atStart.map((row) => [row.asset.id, row.holding.income]));
+
+  const txnsByAsset = new Map<number, typeof data.txns>();
+  for (const t of data.txns) {
+    const list = txnsByAsset.get(t.assetId);
+    if (list) list.push(t);
+    else txnsByAsset.set(t.assetId, [t]);
+  }
+  const pricesByAsset = new Map<number, typeof data.prices>();
+  for (const p of data.prices) {
+    const list = pricesByAsset.get(p.assetId);
+    if (list) list.push(p);
+    else pricesByAsset.set(p.assetId, [p]);
+  }
+  const valsByAsset = new Map<number, typeof data.valuations>();
+  for (const v of data.valuations) {
+    const list = valsByAsset.get(v.assetId);
+    if (list) list.push(v);
+    else valsByAsset.set(v.assetId, [v]);
+  }
+
+  const cursors = data.assets.map((asset) => {
+    const txns = [...(txnsByAsset.get(asset.id) ?? [])].sort(byDateThenId);
+    const prices = [...(pricesByAsset.get(asset.id) ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+    const valuations = [...(valsByAsset.get(asset.id) ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      asset,
+      group: groupOf(asset.type),
+      state: createHoldingState(),
+      txns,
+      prices,
+      valuations,
+      ti: 0,
+      pi: 0,
+      vi: 0,
+      startValue: 0,
+      startBooked: 0,
+      startIncome: 0,
+      flowStart: 0,
+      paidInSinceStart: 0,
+      netSinceStart: 0,
+    };
+  });
+
+  const advanceTo = (date: IsoDate, trackFrom: boolean) => {
+    for (const c of cursors) {
+      while (c.ti < c.txns.length && c.txns[c.ti]!.date <= date) {
+        const prevFlows = c.state.flows.length;
+        stepHolding(c.state, c.txns[c.ti++]!);
+        if (trackFrom) {
+          for (let f = prevFlows; f < c.state.flows.length; f++) {
+            const amt = c.state.flows[f]!.amount;
+            c.paidInSinceStart += Math.max(0, -amt);
+            c.netSinceStart += amt;
+          }
+        }
+      }
+      while (c.pi < c.prices.length && c.prices[c.pi]!.date <= date) c.pi++;
+      while (c.vi < c.valuations.length && c.valuations[c.vi]!.date <= date) c.vi++;
+    }
+  };
+
+  const valueCursor = (c: (typeof cursors)[number], date: IsoDate) => {
+    const holding = snapshotHolding(c.state);
+    const recentPrices = c.pi > 0 ? c.prices.slice(Math.max(0, c.pi - 2), c.pi) : [];
+    const recentVals = c.vi > 0 ? c.valuations.slice(Math.max(0, c.vi - 2), c.vi) : [];
+    const valued = valueOn(
+      c.asset,
+      holding,
+      c.txns.slice(0, c.ti),
+      { prices: recentPrices, valuations: recentVals },
+      date,
+    );
+    return { holding, valued };
+  };
+
+  if (from) {
+    advanceTo(from, false);
+    for (const c of cursors) {
+      const { holding, valued } = valueCursor(c, from);
+      c.startValue = valued.value;
+      c.startBooked = holding.realised;
+      c.startIncome = holding.income;
+      c.flowStart = c.state.flows.length;
+    }
+  }
 
   return returnDates(data, first, to, from).map((date) => {
+    advanceTo(date, true);
     const groups: Partial<Record<GroupKey, { gain: number; paidIn: number; start: number }>> = {};
     let value = 0;
     let invested = 0;
     let added = 0;
     let booked = 0;
     let income = 0;
-    for (const row of buildPortfolio(data, date)) {
-      booked += row.holding.realised - (startBooked.get(row.asset.id) ?? 0);
-      income += row.holding.income - (startIncome.get(row.asset.id) ?? 0);
-      const startValue = startValues.get(row.asset.id) ?? 0;
-      const flows = row.holding.flows.filter((flow) => !from || flow.date > from);
-      const paidIn = flows.reduce((sum, flow) => sum + Math.max(0, -flow.amount), 0);
-      const net = flows.reduce((sum, flow) => sum + flow.amount, 0);
-      const gain = row.value - startValue + net;
-      added -= net;
-      const total = groups[row.group] ?? { gain: 0, paidIn: 0, start: 0 };
+    for (const c of cursors) {
+      const { holding, valued } = valueCursor(c, date);
+      const sold = isSold(holding, c.asset.valuation);
+      booked += holding.realised - c.startBooked;
+      income += holding.income - c.startIncome;
+      const gain = valued.value - c.startValue + c.netSinceStart;
+      added -= c.netSinceStart;
+      const total = groups[c.group] ?? { gain: 0, paidIn: 0, start: 0 };
       total.gain += gain;
-      total.paidIn += paidIn;
-      total.start += startValue;
-      groups[row.group] = total;
-      value += row.value;
-      if (!row.sold) invested += row.holding.cost;
+      total.paidIn += c.paidInSinceStart;
+      total.start += c.startValue;
+      groups[c.group] = total;
+      value += valued.value;
+      if (!sold) invested += holding.cost;
     }
-    const active = GROUPS.flatMap(({ key }) => groups[key] ? [groups[key]] : []);
-    const total = active.reduce((sum, group) => ({
-      gain: sum.gain + group.gain,
-      paidIn: sum.paidIn + group.paidIn,
-      start: sum.start + group.start,
-    }), { gain: 0, paidIn: 0, start: 0 });
-    const percent = (group: typeof total) => group.start + group.paidIn > 0
-      ? group.gain / (group.start + group.paidIn) : null;
+    const active = GROUPS.flatMap(({ key }) => (groups[key] ? [groups[key]] : []));
+    const total = active.reduce(
+      (sum, group) => ({
+        gain: sum.gain + group.gain,
+        paidIn: sum.paidIn + group.paidIn,
+        start: sum.start + group.start,
+      }),
+      { gain: 0, paidIn: 0, start: 0 },
+    );
+    const percent = (group: typeof total) =>
+      group.start + group.paidIn > 0 ? group.gain / (group.start + group.paidIn) : null;
     return {
       date,
       portfolio: percent(total),
@@ -135,8 +226,9 @@ export function returnSeries(data: PortfolioData, to: IsoDate, from: IsoDate | n
       added,
       booked,
       income,
-      groups: Object.fromEntries(GROUPS.flatMap(({ key }) => groups[key]
-        ? [[key, percent(groups[key])]] : [])) as ReturnPoint['groups'],
+      groups: Object.fromEntries(
+        GROUPS.flatMap(({ key }) => (groups[key] ? [[key, percent(groups[key])]] : [])),
+      ) as ReturnPoint['groups'],
     };
   });
 }

@@ -5,7 +5,13 @@ import styles from './Chart.module.css';
 
 export type TipState = { x: number; y: number; title: string; rows: TipRowData[] } | null;
 
-export type TipRowData = { color?: string; label: string; value: string; tone?: 'pos' | 'neg' | '' };
+export type TipRowData = {
+  color?: string;
+  label: string;
+  value: string;
+  tone?: 'pos' | 'neg' | '';
+  mask?: boolean;
+};
 
 /** The hover card used by both charts. It flips to the left when it would overflow. */
 export function Tip({ state, boxWidth }: { state: TipState; boxWidth: number }) {
@@ -34,14 +40,14 @@ export function Tip({ state, boxWidth }: { state: TipState; boxWidth: number }) 
   );
 }
 
-function TipRow({ color, label, value, tone }: TipRowData) {
+function TipRow({ color, label, value, tone, mask = true }: TipRowData) {
   return (
     <div className={styles.tipRow}>
       <span>
         {color && <i className="dot" style={{ background: color }} />}
         {label}
       </span>
-      <span className={`${styles.v} ${tone ?? ''}`} data-amount>
+      <span className={`${styles.v} ${tone ?? ''}`} data-amount={mask ? '' : undefined}>
         {value}
       </span>
     </div>

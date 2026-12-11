@@ -53,91 +53,116 @@ export function byDateThenId<T extends { date: IsoDate; id: number }>(a: T, b: T
   return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id;
 }
 
+export type HoldingState = {
+  held: Decimal;
+  cost: Decimal;
+  realised: Decimal;
+  income: number;
+  outflows: number;
+  inflows: number;
+  lastBuyPrice: string | null;
+  firstDate: IsoDate | null;
+  unitsAfter: Map<number, Decimal>;
+  flows: CashFlow[];
+};
+
+export function createHoldingState(): HoldingState {
+  return {
+    held: new Decimal(0),
+    cost: new Decimal(0),
+    realised: new Decimal(0),
+    income: 0,
+    outflows: 0,
+    inflows: 0,
+    lastBuyPrice: null,
+    firstDate: null,
+    unitsAfter: new Map<number, Decimal>(),
+    flows: [],
+  };
+}
+
+/** Advance a holding state by one transaction in date+id order (PLAN section 6). */
+export function stepHolding(s: HoldingState, t: HoldingTxn): void {
+  if (s.firstDate === null) s.firstDate = t.date;
+  const amount = t.amount ?? 0;
+  const u = new Decimal(t.units ?? 0);
+  switch (t.action) {
+    case 'buy':
+    case 'deposit':
+      s.held = t.action === 'buy' ? s.held.plus(u) : s.held;
+      s.cost = s.cost.plus(amount + t.fees);
+      s.outflows += amount + t.fees;
+      s.flows.push({ date: t.date, amount: -(amount + t.fees) });
+      if (t.action === 'buy' && t.price && new Decimal(t.price).gt(0)) s.lastBuyPrice = t.price;
+      break;
+    case 'sell': {
+      if (u.gt(s.held)) throw new OversellError(s.held, t.id);
+      const removed = s.held.isZero() ? new Decimal(0) : s.cost.div(s.held).times(u);
+      s.realised = s.realised.plus(amount - t.fees).minus(removed);
+      s.held = s.held.minus(u);
+      s.cost = s.held.isZero() ? new Decimal(0) : s.cost.minus(removed);
+      s.inflows += amount - t.fees;
+      s.flows.push({ date: t.date, amount: amount - t.fees });
+      break;
+    }
+    case 'withdrawal': {
+      // Taking out more than was put in is growth, which counts as a realised gain.
+      const excess = Decimal.max(0, new Decimal(amount).minus(s.cost));
+      s.realised = s.realised.plus(excess).minus(t.fees);
+      s.cost = Decimal.max(0, s.cost.minus(amount));
+      s.inflows += amount - t.fees;
+      s.flows.push({ date: t.date, amount: amount - t.fees });
+      break;
+    }
+    case 'split':
+      if (t.splitFrom && t.splitTo) s.held = s.held.times(t.splitTo).div(t.splitFrom);
+      break;
+    case 'intraday': {
+      // Bought and sold the same day: only the result counts, units and cost stay as they were.
+      const net = amount - t.fees;
+      s.realised = s.realised.plus(net);
+      if (net < 0) s.outflows -= net;
+      else s.inflows += net;
+      if (net !== 0) s.flows.push({ date: t.date, amount: net });
+      break;
+    }
+    case 'dividend':
+    case 'interest':
+      s.income += amount;
+      s.flows.push({ date: t.date, amount });
+      break;
+    case 'fee':
+      s.cost = s.cost.plus(amount);
+      s.outflows += amount;
+      s.flows.push({ date: t.date, amount: -amount });
+      break;
+  }
+  s.unitsAfter.set(t.id, s.held);
+}
+
+export function snapshotHolding(s: HoldingState): Holding {
+  return {
+    units: s.held,
+    cost: s.cost.round().toNumber(),
+    realised: s.realised.round().toNumber(),
+    income: s.income,
+    outflows: s.outflows,
+    inflows: s.inflows,
+    lastBuyPrice: s.lastBuyPrice,
+    firstDate: s.firstDate,
+    unitsAfter: s.unitsAfter,
+    flows: s.flows,
+  };
+}
+
 /**
  * Replay an asset's transactions with average cost (PLAN section 6).
  * Throws OversellError when a sale is larger than the units held on its date.
  */
 export function computeHolding(txns: HoldingTxn[]): Holding {
-  let held = new Decimal(0);
-  let cost = new Decimal(0);
-  let realised = new Decimal(0);
-  let income = 0;
-  let outflows = 0;
-  let inflows = 0;
-  let lastBuyPrice: string | null = null;
-  const unitsAfter = new Map<number, Decimal>();
-  const flows: CashFlow[] = [];
-
-  const sorted = [...txns].sort(byDateThenId);
-  for (const t of sorted) {
-    const amount = t.amount ?? 0;
-    const u = new Decimal(t.units ?? 0);
-    switch (t.action) {
-      case 'buy':
-      case 'deposit':
-        held = t.action === 'buy' ? held.plus(u) : held;
-        cost = cost.plus(amount + t.fees);
-        outflows += amount + t.fees;
-        flows.push({ date: t.date, amount: -(amount + t.fees) });
-        if (t.action === 'buy' && t.price && new Decimal(t.price).gt(0)) lastBuyPrice = t.price;
-        break;
-      case 'sell': {
-        if (u.gt(held)) throw new OversellError(held, t.id);
-        const removed = held.isZero() ? new Decimal(0) : cost.div(held).times(u);
-        realised = realised.plus(amount - t.fees).minus(removed);
-        held = held.minus(u);
-        cost = held.isZero() ? new Decimal(0) : cost.minus(removed);
-        inflows += amount - t.fees;
-        flows.push({ date: t.date, amount: amount - t.fees });
-        break;
-      }
-      case 'withdrawal': {
-        // Taking out more than was put in is growth, which counts as a realised gain.
-        const excess = Decimal.max(0, new Decimal(amount).minus(cost));
-        realised = realised.plus(excess).minus(t.fees);
-        cost = Decimal.max(0, cost.minus(amount));
-        inflows += amount - t.fees;
-        flows.push({ date: t.date, amount: amount - t.fees });
-        break;
-      }
-      case 'split':
-        if (t.splitFrom && t.splitTo) held = held.times(t.splitTo).div(t.splitFrom);
-        break;
-      case 'intraday': {
-        // Bought and sold the same day: only the result counts, units and cost stay as they were.
-        const net = amount - t.fees;
-        realised = realised.plus(net);
-        if (net < 0) outflows -= net;
-        else inflows += net;
-        if (net !== 0) flows.push({ date: t.date, amount: net });
-        break;
-      }
-      case 'dividend':
-      case 'interest':
-        income += amount;
-        flows.push({ date: t.date, amount });
-        break;
-      case 'fee':
-        cost = cost.plus(amount);
-        outflows += amount;
-        flows.push({ date: t.date, amount: -amount });
-        break;
-    }
-    unitsAfter.set(t.id, held);
-  }
-
-  return {
-    units: held,
-    cost: cost.round().toNumber(),
-    realised: realised.round().toNumber(),
-    income,
-    outflows,
-    inflows,
-    lastBuyPrice,
-    firstDate: sorted[0]?.date ?? null,
-    unitsAfter,
-    flows,
-  };
+  const s = createHoldingState();
+  for (const t of [...txns].sort(byDateThenId)) stepHolding(s, t);
+  return snapshotHolding(s);
 }
 
 /** Sold means no units left, or for manual and FD assets nothing left invested. */

@@ -255,3 +255,10 @@
     align-items: flex-start;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .group,
+  .tip {
+    transition: none;
+  }
+}

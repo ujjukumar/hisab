@@ -34,9 +34,14 @@ function applyPrivacy(masked: boolean) {
   else delete document.documentElement.dataset.privacy;
 }
 
+/** Reactive client read of privacy mode; always false during SSR for zero hydration mismatch. */
+export function usePrivacyMasked(): boolean {
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
+}
+
 /** Masks rupee amounts across the UI without altering underlying formatted text or SSR. */
 export function PrivacyToggle() {
-  const masked = useSyncExternalStore(subscribe, getSnapshot, () => false);
+  const masked = usePrivacyMasked();
 
   function toggle() {
     const next = !masked;

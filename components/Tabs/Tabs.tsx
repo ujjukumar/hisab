@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import type { KeyboardEvent } from 'react';
 import styles from './Tabs.module.css';
 
 export type Tab = {
@@ -27,11 +28,28 @@ export function Tabs({
   variant?: 'page' | 'view';
 }) {
   const pathname = usePathname();
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const list = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const idx = list.indexOf(document.activeElement as HTMLElement);
+    if (idx < 0 || list.length === 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? list.length - 1
+          : (idx + (event.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
+    list[next]?.focus();
+  }
+
   return (
     <nav
       className={`${styles.tabs} ${variant === 'view' ? styles.view : ''}`}
       aria-label={label}
       role="tablist"
+      onKeyDown={onKeyDown}
     >
       {tabs.map((tab) => {
         const selected = pathname === tab.href;

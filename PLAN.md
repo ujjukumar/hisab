@@ -85,6 +85,7 @@ Get agreement before changing any of these.
 - Split transactions, receipts, multiple currencies.
 - Tax estimates with capital gains, added back later.
 - Import transactions from email, replacing SMS.
+- Upgrade Drizzle ORM and Kit from 1.0 RC to 1.0 GA when released.
 
 ## 15. Progress log
 
@@ -107,6 +108,7 @@ Get agreement before changing any of these.
 | Docs rewrite | 11 Dec 2026 | `README.md` and `PLAN.md` rewritten to essentials; `CLAUDE.md` renamed to `AGENTS.md`. |
 | Remove Tax and SMS | 11 Dec 2026 | Both slices removed; migration 15 drops 5 tables; `uqr` removed; about 9,300 lines gone. |
 | Hardening and splits (M3) | 11 Dec 2026 | `proxy.ts` Host/Origin guards, backup throttling and retention, `secure_delete`, IST `today()`, feed/zip byte caps, ESLint `lib/db` boundary, and 3-file splits. |
+| Privacy, a11y and speed (M4) | 11 Dec 2026 | Chart/AT privacy masking, reduced-motion & tablist arrow-key nav, incremental `returnSeries()` sweep (315ms → 15ms p95 @ 8yr), client bundle & `/dev/ui` prod 404 verified. |
 
 Owner checks still open: an end-to-end import with a real download and real-account
 balance verification. The SQLite path was tested on Node 26.7, not Node 24.

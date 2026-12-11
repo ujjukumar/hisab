@@ -1,3 +1,6 @@
+'use client';
+
+import { usePrivacyMasked } from '@/components/PrivacyToggle/PrivacyToggle';
 import { formatINR } from '@/lib/domain/format';
 import styles from './Chart.module.css';
 
@@ -15,6 +18,7 @@ export function Donut({
   size?: number;
   strokeWidth?: number;
 }) {
+  const masked = usePrivacyMasked();
   const r = (size - strokeWidth) / 2;
   const c = size / 2;
   const circumference = 2 * Math.PI * r;
@@ -28,7 +32,7 @@ export function Donut({
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label={label}
+      aria-label={masked ? 'Breakdown chart (amounts hidden)' : label}
     >
       <circle cx={c} cy={c} r={r} fill="none" stroke="var(--track)" strokeWidth={strokeWidth} />
       {total > 0 &&
@@ -50,7 +54,11 @@ export function Donut({
               strokeDashoffset={offset}
               transform={`rotate(-90 ${c} ${c})`}
             >
-              <title>{`${item.name}: ${formatINR(item.value)}`}</title>
+              <title>
+                {masked
+                  ? `${item.name} (${total > 0 ? ((item.value / total) * 100).toFixed(1) : '0.0'}%)`
+                  : `${item.name}: ${formatINR(item.value)}`}
+              </title>
             </circle>
           );
         })}
@@ -69,7 +77,8 @@ export function LegendList({ items }: { items: Slice[] }) {
           <span className={styles.legendText}>
             <span className={styles.nm}>{item.name}</span>
             <span className={styles.pc}>
-              {formatINR(item.value)} ({total > 0 ? ((item.value / total) * 100).toFixed(1) : '0.0'}%)
+              <span data-amount>{formatINR(item.value)}</span> (
+              {total > 0 ? ((item.value / total) * 100).toFixed(1) : '0.0'}%)
             </span>
           </span>
         </li>

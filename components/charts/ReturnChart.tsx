@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
+import { usePrivacyMasked } from '@/components/PrivacyToggle/PrivacyToggle';
 import { Segmented } from '@/components/Segmented/Segmented';
 import { daysBetween, monthOf, shortMonthLabel, type IsoDate } from '@/lib/domain/dates';
 import {
@@ -61,6 +62,7 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const width = useWidth(box);
+  const masked = usePrivacyMasked();
   const router = useRouter();
   const fill = `worth-${useId().replace(/[^\w-]/g, '')}`;
   const [at, setAt] = useState<number | null>(null);
@@ -196,6 +198,7 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
       value: line.values[at] === null || line.values[at] === undefined
         ? 'No data' : formatPercent(line.values[at]! * 100),
       tone: gainClass(line.values[at] ?? 0),
+      mask: false,
     })),
   };
 
@@ -211,28 +214,30 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
     : null;
 
   const label = showValue
-    ? `Portfolio worth from ${formatDate(dates[0]!)} to ${formatDate(dates[last]!)}: ${formatShortINR(value.worth[0]!)} to ${formatShortINR(value.worth[last]!)}, invested ${formatShortINR(value.invested[last]!)}, ${value.rangeLabel} added ${formatShortINRSigned(value.added[last]!)}, gain ${formatShortINRSigned(value.gain[last]!)}${rangePercentText(last)}.`
+    ? masked
+      ? 'Portfolio worth chart (amounts hidden)'
+      : `Portfolio worth from ${formatDate(dates[0]!)} to ${formatDate(dates[last]!)}: ${formatShortINR(value.worth[0]!)} to ${formatShortINR(value.worth[last]!)}, invested ${formatShortINR(value.invested[last]!)}, ${value.rangeLabel} added ${formatShortINRSigned(value.added[last]!)}, gain ${formatShortINRSigned(value.gain[last]!)}${rangePercentText(last)}.`
     : `Returns from ${formatDate(dates[0]!)} to ${formatDate(dates[last]!)}. ${lines.map((line) => `${line.label}: ${legendValue(line)}`).join('; ')}`;
 
   return (
     <>
       {value && <div className={styles.rangeTools}>
         <div className={styles.summary}>
-          <strong>{formatShortINR(value.worth[last]!)}</strong>
+          <strong data-amount>{formatShortINR(value.worth[last]!)}</strong>
           <span className={styles.rangeChange}>
             <span>{value.rangeLabel}</span>
-            <span>Added <strong>{formatShortINRSigned(value.added[last]!)}</strong></span>
-            <span>Gain <strong className={gainClass(value.gain[last]!)}>
+            <span>Added <strong data-amount>{formatShortINRSigned(value.added[last]!)}</strong></span>
+            <span>Gain <strong className={gainClass(value.gain[last]!)} data-amount>
               {formatShortINRSigned(value.gain[last]!)}{rangePercentText(last)}
             </strong></span>
           </span>
           {(value.booked[last] || value.income[last]) ? <span className={styles.rangeSplit}>
-            <span>Booked <strong className={gainClass(value.booked[last]!)}>{formatShortINRSigned(value.booked[last]!)}</strong></span>
-            {value.income[last] ? <span>Dividends <strong>{formatShortINRSigned(value.income[last]!)}</strong></span> : null}
-            <span>On paper <strong className={gainClass(paperAt(last))}>{formatShortINRSigned(paperAt(last))}</strong></span>
+            <span>Booked <strong className={gainClass(value.booked[last]!)} data-amount>{formatShortINRSigned(value.booked[last]!)}</strong></span>
+            {value.income[last] ? <span>Dividends <strong data-amount>{formatShortINRSigned(value.income[last]!)}</strong></span> : null}
+            <span>On paper <strong className={gainClass(paperAt(last))} data-amount>{formatShortINRSigned(paperAt(last))}</strong></span>
           </span> : null}
           {value.worth[0]! > 0 && last > 0 && <span className={styles.rangeFrom}>
-            {formatShortINR(value.worth[0]!)} on {formatDate(dates[0]!)} → {formatShortINR(value.worth[last]!)}
+            <span data-amount>{formatShortINR(value.worth[0]!)}</span> on {formatDate(dates[0]!)} → <span data-amount>{formatShortINR(value.worth[last]!)}</span>
           </span>}
         </div>
         <Segmented label="Chart shows" value={mode} onChange={setMode}
@@ -240,7 +245,7 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
       </div>}
       <LegendInline>{shown.map((line) => <LegendKey key={line.key} color={line.color}
         dashed={line.dashed || line.key === 'invested'}>
-        {line.label}: {legendValue(line)}
+        {line.label}: <span data-amount={showValue ? '' : undefined}>{legendValue(line)}</span>
       </LegendKey>)}</LegendInline>
       <div className={styles.chart} ref={box}>
         <svg ref={svg} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`}
@@ -257,7 +262,7 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
             return <g key={index}>
               <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)}
                 stroke={zero ? 'var(--line-strong)' : 'var(--grid)'} strokeWidth={zero ? 1.5 : 1} />
-              <text x={MARGIN.left - 8} y={y(tick) + 4} textAnchor="end">
+              <text x={MARGIN.left - 8} y={y(tick) + 4} textAnchor="end" data-amount={showValue ? '' : undefined}>
                 {showValue ? axisLabel(tick) : formatAxisPercent(tick, scale.step)}
               </text>
             </g>;

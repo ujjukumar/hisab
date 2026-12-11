@@ -361,7 +361,7 @@ export function LineChart({
                 stroke="var(--grid)"
                 strokeDasharray={k === 0 ? undefined : '3 4'}
               />
-              <text x={M.l - 8} y={yy + 4} textAnchor="end">
+              <text x={M.l - 8} y={yy + 4} textAnchor="end" data-amount>
                 {gridLabels[k]}
               </text>
             </g>

@@ -54,7 +54,7 @@ export function BarChart({ rows }: { rows: BarRow[] }) {
           return (
             <g key={k}>
               <line x1={M.l} x2={width - M.r} y1={yy} y2={yy} stroke="var(--grid)" />
-              <text x={M.l - 8} y={yy + 4} textAnchor="end">
+              <text x={M.l - 8} y={yy + 4} textAnchor="end" data-amount>
                 {axisLabel(v)}
               </text>
             </g>
