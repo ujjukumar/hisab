@@ -22,6 +22,10 @@ created on first connect. New migrations are backed up and applied at startup;
 if a pull adds one while `npm run dev` is running, restart it. For everyday use,
 build once and serve with `npm run build` then `npm start`.
 
+Requests are only served for `localhost`, `127.0.0.1`, `[::1]` and Tailscale
+names ending in `.ts.net`. To use another name, list the exact hostnames in
+`HISAAB_ALLOWED_HOSTS`, separated by commas. Any other Host header gets a 403.
+
 ## Backup and export
 
 Settings → Back up now saves to `data/backups/` and downloads the file;
@@ -32,7 +36,10 @@ Settings → Restore from backup validates the file, saves current data as
 `…-pre-restore.db`, then replaces everything. If the app won't start, stop it,
 delete `data/finance.db-wal` and `data/finance.db-shm`, copy a backup over
 `data/finance.db` and restart. Backups are also made before migrations, restores,
-imports and resets; nothing deletes old ones.
+imports and resets; old ones are pruned per kind (keeping the newest 15 manual
+backups, 10 pre-migrate, pre-restore and pre-import copies, and 5 pre-reset
+copies). Dates and "today" always use India time (`Asia/Kolkata`, UTC+05:30)
+regardless of server timezone.
 
 Settings → Remove sample data and start fresh clears all rows after typing
 `DELETE`. `npm run reset -- --yes` does the same from a terminal, without a

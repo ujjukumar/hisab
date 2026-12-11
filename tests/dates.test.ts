@@ -119,9 +119,10 @@ describe('labels and today', () => {
     expect(monthLabel('2026-09')).toBe('September 2026');
   });
 
-  it('reads the local date, not UTC', () => {
-    const lateEvening = new Date(2026, 8, 28, 23, 30);
-    expect(today(lateEvening)).toBe('2026-09-28');
-    expect(currentMonth(lateEvening)).toBe('2026-09');
+  it('uses India time even when the server is elsewhere', () => {
+    const lateInIndia = new Date('2026-03-31T19:00:00Z'); // 00:30 on 1 April in India
+    expect(today(lateInIndia)).toBe('2026-04-01');
+    expect(currentMonth(lateInIndia)).toBe('2026-04');
+    expect(today(new Date('2026-03-31T18:29:00Z'))).toBe('2026-03-31');
   });
 });

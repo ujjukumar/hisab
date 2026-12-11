@@ -8,6 +8,7 @@ import {
   type FeedPrice,
   type PriceMap,
 } from '@/lib/domain/priceFeeds';
+import { readBodyWithin, BodyTooLargeError } from '@/lib/byteLimit';
 import { unzipFirst } from '@/lib/zip';
 
 /**
@@ -19,6 +20,9 @@ import { unzipFirst } from '@/lib/zip';
 
 const HEADERS = { 'User-Agent': 'Hisaab (personal use)' };
 const TIMEOUT_MS = 20_000;
+/** Whole-market files are a few MB; a JSON reply from Yahoo is far smaller. */
+const BULK_BYTES = 25 * 1024 * 1024;
+const JSON_BYTES = 5 * 1024 * 1024;
 const DEBUG_FEEDS = process.env.NODE_ENV === 'development' || process.env.HISAAB_PRICE_DEBUG === '1';
 const AMFI_LATEST = 'https://portal.amfiindia.com/spages/NAVAll.txt';
 const AMFI_HISTORY = 'https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx';
@@ -58,7 +62,16 @@ async function download(url: string, source: string, headers = HEADERS): Promise
   if (res.status === 404) return null;
   if (!res.ok)
     throw new FeedUnreachableError(`${source} didn't send its prices (error ${res.status}). Try again later.`);
-  const body = Buffer.from(await res.arrayBuffer());
+  let body: Buffer;
+  try {
+    body = await readBodyWithin(res, url.startsWith(YAHOO_CHART) ? JSON_BYTES : BULK_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      throw new FeedError(`${source} sent a file larger than Hisaab reads. Try again later.`);
+    }
+    if (DEBUG_FEEDS) console.error('[price-feed] body failed', { source, url, error });
+    throw new FeedUnreachableError(`Couldn't finish reading ${source}'s prices. Try again later.`);
+  }
   if (DEBUG_FEEDS) console.info('[price-feed] body read', { source, bytes: body.byteLength });
   return body;
 }

@@ -21,10 +21,13 @@ import { COMPOUNDING } from '@/lib/domain/assets';
 import { clearUndo } from '@/lib/undo';
 import { failed, invalid, type ActionResult } from '@/lib/validation/money';
 
+const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
+
 const restoreSchema = z.object({
   file: z
     .instanceof(File, { error: 'Choose a backup file (.db) to restore.' })
-    .refine((f) => f.size > 0, 'Choose a backup file (.db) to restore.'),
+    .refine((f) => f.size > 0, 'Choose a backup file (.db) to restore.')
+    .refine((f) => f.size <= MAX_BACKUP_BYTES, 'Choose a backup smaller than 25 MB.'),
 });
 
 /**

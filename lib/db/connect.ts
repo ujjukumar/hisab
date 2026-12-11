@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
@@ -26,7 +26,40 @@ export function backupsFolder(): string {
 
 function timestamp(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+  return `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+}
+
+/** How many files of each kind to keep. Manual backups get more room than automatic ones. */
+const BACKUP_LIMITS: Record<string, number> = {
+  '': 15,
+  '-pre-migrate': 10,
+  '-pre-restore': 10,
+  '-pre-reset': 5,
+  '-pre-import': 10,
+};
+
+/** Delete the oldest files beyond each limit. Manual backups never evict migration copies. */
+export function pruneBackups(folder = backupsFolder()): number {
+  if (!existsSync(/*turbopackIgnore: true*/ folder)) return 0;
+  const groups = new Map<string, string[]>();
+  for (const name of readdirSync(/*turbopackIgnore: true*/ folder)) {
+    const match = /^finance-\d{8}-\d{6}(-[a-z-]+)?\.db$/.exec(name);
+    if (!match) continue;
+    const label = match[1] ?? '';
+    const names = groups.get(label) ?? [];
+    names.push(name);
+    groups.set(label, names);
+  }
+  let removed = 0;
+  for (const [label, names] of groups) {
+    const limit = BACKUP_LIMITS[label] ?? 10;
+    names.sort().reverse();
+    for (const name of names.slice(limit)) {
+      rmSync(resolve(folder, name), { force: true });
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 /** VACUUM INTO a copy. Returns the file written. */
@@ -34,6 +67,7 @@ export function backupTo(db: DatabaseSync, folder = backupsFolder(), label = '')
   mkdirSync(folder, { recursive: true });
   const file = resolve(folder, `finance-${timestamp()}${label}.db`);
   db.prepare('VACUUM INTO ?').run(file);
+  pruneBackups(folder);
   return file;
 }
 
@@ -200,6 +234,7 @@ export function openDatabase(options: { migrate?: boolean } = {}): Connection {
     sqlite.exec('PRAGMA journal_mode = WAL');
     sqlite.exec('PRAGMA foreign_keys = ON');
     sqlite.exec('PRAGMA busy_timeout = 5000');
+    sqlite.exec('PRAGMA secure_delete = ON');
 
     const db = drizzle({ client: sqlite });
     if (options.migrate !== false) {

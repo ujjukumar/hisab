@@ -77,13 +77,14 @@ export function makeDate(year: number, month: number, day: number): IsoDate {
   return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
 }
 
-/** Today in the owner's local timezone, as YYYY-MM-DD. */
+/** Today in India (UTC+05:30 all year), whatever timezone the server runs in. */
 export function today(now: Date = new Date()): IsoDate {
-  return makeDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+  return makeDate(ist.getUTCFullYear(), ist.getUTCMonth() + 1, ist.getUTCDate());
 }
 
 export function currentMonth(now: Date = new Date()): IsoMonth {
-  return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}`;
+  return today(now).slice(0, 7);
 }
 
 export function monthOf(date: IsoDate): IsoMonth {

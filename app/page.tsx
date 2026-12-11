@@ -1,12 +1,9 @@
 import Link from 'next/link';
 import { AccountsGroups, type AccountFilter } from '@/components/AccountsGroups/AccountsGroups';
 import { NeedsYou } from '@/components/AttentionStrip/AttentionStrip';
-import { BudgetBar } from '@/components/BudgetBar/BudgetBar';
 import { ButtonLink } from '@/components/Button/Button';
 import { Card, MoreLink } from '@/components/Card/Card';
 import { SegmentedLinks } from '@/components/Chips/Chips';
-import { LineChart } from '@/components/charts/LineChart';
-import { PaceChart } from '@/components/charts/PaceChart';
 import {
   AddInvestmentButton,
   InvestmentDrawerProvider,
@@ -14,13 +11,10 @@ import {
 import { LiquidityCard } from '@/components/LiquidityCard/LiquidityCard';
 import { PageHead } from '@/components/PageHead/PageHead';
 import { Rows, type Row } from '@/components/Rows/Rows';
-import { SavedTip } from '@/components/SavedTip/SavedTip';
-import { Tag } from '@/components/Tag/Tag';
 import {
   AddTransactionButton,
   TransactionDrawerProvider,
 } from '@/components/TransactionDrawer/TransactionDrawer';
-import { WealthBridge } from '@/components/WealthBridge/WealthBridge';
 import { attentionItems } from '@/lib/domain/attention';
 import {
   addMonths,
@@ -36,19 +30,15 @@ import {
   formatINR,
   formatINRSigned,
   formatPercent,
-  formatShortINR,
   gainClass,
   MINUS,
 } from '@/lib/domain/format';
 import {
   investmentPeriodRows,
-  linePoints,
   netWorthSeries,
-  PERIOD_LABELS,
   periodRows,
   periodStart,
   periodTotals,
-  seriesCadence,
   type Period,
 } from '@/lib/domain/performance';
 import { totals } from '@/lib/domain/portfolio';
@@ -72,6 +62,8 @@ import {
   financialYearStartMonth,
   priceUpdate,
 } from '@/lib/queries/settings';
+import { MonthSoFarCard } from './_dashboard/MonthSoFarCard';
+import { NetWorthCard } from './_dashboard/NetWorthCard';
 import styles from './page.module.css';
 
 /** The page's one period control. A week suits checking in a few times a week. */
@@ -119,6 +111,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const str = q.toString();
     return str ? `/?${str}` : '/';
   };
+
   const asOf = today();
   const month = currentMonth();
   const monthName = monthLabel(month).split(' ')[0]!;
@@ -175,7 +168,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const worthChange =
     netWorth - earlierCash - earlierInvestments + (period === '1d' ? market : 0) - calendarInvestmentGain;
 
-  // A one-day line has two points, so the chart shows at least a week.
   const chartFrom = periodStart(period === '1d' ? '1w' : period, asOf, 1);
   const worthPoints = netWorthSeries(data, allAccounts, allFlows(), asOf, chartFrom).map((point) => ({
     date: point.date,
@@ -195,8 +187,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     tone: gainClass(r.gain),
     badge: true,
   });
-  const up = moved.filter((r) => r.gain > 0).sort((a, b) => b.gain - a.gain).slice(0, 3);
-  const down = moved.filter((r) => r.gain < 0).sort((a, b) => a.gain - b.gain).slice(0, 3);
+  const up = moved.filter((r) => r.gain > 0).sort((a, b) => b.gain - a.gain).slice(0, 3).map(moverRow);
+  const down = moved.filter((r) => r.gain < 0).sort((a, b) => a.gain - b.gain).slice(0, 3).map(moverRow);
 
   /* ---------- needs you ---------- */
   const b = monthBudgets(month);
@@ -225,7 +217,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { year, month: m, day } = parts(asOf);
   const monthDays = daysInMonth(year, m);
   const daysLeft = monthDays - day + 1;
-  const left = b.budget - s.spending;
   const closest = b.rows
     .filter((r) => r.budget > 0)
     .sort((x, y) => y.spent / y.budget - x.spent / x.budget)
@@ -306,70 +297,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </Card>
             )}
 
-            <Card
-              span={8}
-              className={styles.heroCard}
-              title="Net worth"
-              action={
-                <SegmentedLinks
-                  label="Net worth period"
-                  items={PAGE_PERIODS.map((p) => ({
-                    href: dashHref({ period: p.value }),
-                    label: p.label,
-                    current: p.value === period,
-                  }))}
-                />
-              }
-              footer={<MoreLink href="/investments">See investments</MoreLink>}
-            >
-              <div className={styles.worth}>
-                <strong className={styles.worthValue} data-amount>
-                  {formatShortINR(netWorth)}
-                </strong>
-                <span className={`${styles.worthBadge} ${gainClass(worthChange)}`} data-amount>
-                  {formatINRSigned(worthChange)}
-                </span>
-                <span className={styles.worthOver}>over {PERIOD_LABELS[period]}</span>
-              </div>
-              <WealthBridge
-                start={netWorth - worthChange}
-                market={market}
-                end={netWorth}
-                startLabel={formatDay(worthFrom)}
-              />
-              <LineChart
-                mode="netWorth"
-                compact
-                points={linePoints(worthPoints, seriesCadence(chartFrom, asOf))}
-              />
-              {rows.length === 0 ? (
-                <div className={styles.empty}>
-                  <p>Add an investment to see what markets did to your money.</p>
-                  <AddInvestmentButton />
-                </div>
-              ) : up.length + down.length > 0 ? (
-                <div className={styles.moved}>
-                  <section aria-labelledby="moved-up">
-                    <h3 id="moved-up">Rose most</h3>
-                    {up.length ? (
-                      <Rows rows={up.map(moverRow)} compact />
-                    ) : (
-                      <p className={styles.none}>Nothing rose.</p>
-                    )}
-                  </section>
-                  <section aria-labelledby="moved-down" className={styles.movedCol}>
-                    <h3 id="moved-down">Fell most</h3>
-                    {down.length ? (
-                      <Rows rows={down.map(moverRow)} compact />
-                    ) : (
-                      <p className={styles.none}>Nothing fell.</p>
-                    )}
-                  </section>
-                </div>
-              ) : (
-                <p className={styles.none}>No holding moved over {PERIOD_LABELS[period]}.</p>
-              )}
-            </Card>
+            <NetWorthCard
+              period={period}
+              periodItems={PAGE_PERIODS.map((p) => ({
+                href: dashHref({ period: p.value }),
+                label: p.label,
+                current: p.value === period,
+              }))}
+              netWorth={netWorth}
+              worthChange={worthChange}
+              worthFrom={worthFrom}
+              market={market}
+              worthPoints={worthPoints}
+              chartFrom={chartFrom}
+              asOf={asOf}
+              hasRows={rows.length > 0}
+              up={up}
+              down={down}
+            />
 
             <div className={`s4 ${styles.railStack}`}>
               <NeedsYou items={attention} payFrom={payFrom} />
@@ -381,96 +326,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               />
             </div>
 
-            <Card
-              span={12}
-              title={
-                <span className={styles.titleRow}>
-                  <span>{monthName} so far</span>
-                  <Tag tone="neutral">
-                    Day {day} of {monthDays}
-                  </Tag>
-                </span>
-              }
-              footer={<MoreLink href="/money/budgets">Manage budgets</MoreLink>}
-            >
-              <dl className={styles.figures}>
-                <div className={styles.figureTile}>
-                  <dt>Spent</dt>
-                  <dd data-amount>{formatINR(s.spending)}</dd>
-                  <dd className={styles.figureSub} data-amount>
-                    {b.budget ? `of ${formatINR(b.budget)} budget` : 'No budget set'}
-                  </dd>
-                </div>
-                <div className={styles.figureTile}>
-                  <dt>{left >= 0 ? 'Left to spend' : 'Over budget'}</dt>
-                  <dd className={left < 0 ? 'neg' : undefined} data-amount>
-                    {b.budget ? formatINR(Math.abs(left)) : 'No budget set'}
-                  </dd>
-                  <dd className={styles.figureSub} data-amount>
-                    {b.budget && left > 0
-                      ? `About ${formatINR(Math.floor(left / daysLeft))} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`
-                      : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in ${monthName}`}
-                  </dd>
-                </div>
-                <div className={styles.figureTile}>
-                  <dt>Earned</dt>
-                  <dd data-amount>{formatINR(s.income)}</dd>
-                  <dd className={styles.figureSub}>This month</dd>
-                </div>
-                <div className={styles.figureTile}>
-                  <dt className={styles.savedHead}>
-                    <span>Saved</span>
-                    {s.saved < 0 && topDriver && (
-                      <SavedTip name={topDriver.name} spent={topDriver.spent} />
-                    )}
-                  </dt>
-                  <dd className={gainClass(s.saved)} data-amount>
-                    {formatINR(s.saved)}
-                  </dd>
-                  <dd className={styles.figureSub}>
-                    {s.savingsRate === null ? (
-                      'No income yet'
-                    ) : s.saved < 0 ? (
-                      <span className={styles.savedNegPill} data-amount>
-                        {Math.round(s.savingsRate)}% of income
-                      </span>
-                    ) : (
-                      <span data-amount>{Math.round(s.savingsRate)}% of income</span>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-              <div className={styles.month}>
-                <section aria-labelledby="pace-title">
-                  <h3 id="pace-title">Spending pace</h3>
-                  <PaceChart
-                    thisMonth={dailySpending(month).slice(0, day)}
-                    lastMonth={dailySpending(lastMonth)}
-                    daysInMonth={monthDays}
-                    budget={b.budget}
-                    thisLabel={monthName}
-                    lastLabel={monthLabel(lastMonth).split(' ')[0]!}
-                  />
-                </section>
-                <section aria-labelledby="closest-title" className={styles.closestCol}>
-                  <h3 id="closest-title">Closest to budget</h3>
-                  {closest.length ? (
-                    <div className={styles.budgets}>
-                      {closest.map((r) => (
-                        <BudgetBar key={r.id} name={r.name} spent={r.spent} budget={r.budget} />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={styles.empty}>
-                      <p>Set a monthly budget to see how spending compares.</p>
-                      <ButtonLink href="/money/budgets" variant="secondary">
-                        Set budgets
-                      </ButtonLink>
-                    </div>
-                  )}
-                </section>
-              </div>
-            </Card>
+            <MonthSoFarCard
+              lastMonth={lastMonth}
+              monthName={monthName}
+              day={day}
+              monthDays={monthDays}
+              daysLeft={daysLeft}
+              spending={s.spending}
+              income={s.income}
+              saved={s.saved}
+              savingsRate={s.savingsRate}
+              budget={b.budget}
+              closest={closest}
+              topDriver={topDriver}
+              thisMonthDaily={dailySpending(month).slice(0, day)}
+              lastMonthDaily={dailySpending(lastMonth)}
+            />
 
             <Card
               id="accounts-cards"

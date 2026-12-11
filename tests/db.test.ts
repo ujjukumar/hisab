@@ -13,7 +13,7 @@ process.env.DATABASE_PATH = join(dir, 'finance.db');
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 
-const { backupTo, prepareBackup, restoreFrom, openDatabase, MIGRATIONS_FOLDER, TABLES } =
+const { backupTo, prepareBackup, pruneBackups, restoreFrom, openDatabase, MIGRATIONS_FOLDER, TABLES } =
   await import('@/lib/db/connect');
 const { db, sqlite } = await import('@/lib/db/client');
 const { accounts, assets, categories, investmentTransactions, transactions } = await import(
@@ -308,6 +308,28 @@ describe('database', () => {
       migrated?.sqlite.close();
       process.env.DATABASE_PATH = previous;
       rmSync(v14Dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prunes excess manual backups without removing pre-migrate snapshots', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'hisaab-prune-'));
+    try {
+      for (let i = 1; i <= 18; i++) {
+        const day = String(i).padStart(2, '0');
+        writeFileSync(join(folder, `finance-202601${day}-120000.db`), 'x');
+      }
+      for (let i = 1; i <= 3; i++) {
+        writeFileSync(join(folder, `finance-2026010${i}-090000-pre-migrate.db`), 'x');
+      }
+      const removed = pruneBackups(folder);
+      expect(removed).toBe(3);
+      const remaining = readdirSync(folder).sort();
+      expect(remaining.filter((n) => n.endsWith('-pre-migrate.db'))).toHaveLength(3);
+      expect(remaining.filter((n) => !n.includes('-pre-'))).toHaveLength(15);
+      expect(remaining).not.toContain('finance-20260101-120000.db');
+      expect(remaining).toContain('finance-20260118-120000.db');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 });

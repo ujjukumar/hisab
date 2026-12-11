@@ -1,5 +1,7 @@
 import type { Asset, AssetType, InvestmentAction } from '@/lib/db/schema';
 
+export type { AssetType, InvestmentAction };
+
 /** Asset kinds, their display groups and defaults (PLAN section 5). */
 
 export const ASSET_TYPES = [

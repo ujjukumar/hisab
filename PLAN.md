@@ -106,6 +106,7 @@ Get agreement before changing any of these.
 | Plan trim | 11 Dec 2026 | Cut the reference to the rules code depends on; sections 5, 6, 13 and 15 kept. |
 | Docs rewrite | 11 Dec 2026 | `README.md` and `PLAN.md` rewritten to essentials; `CLAUDE.md` renamed to `AGENTS.md`. |
 | Remove Tax and SMS | 11 Dec 2026 | Both slices removed; migration 15 drops 5 tables; `uqr` removed; about 9,300 lines gone. |
+| Hardening and splits (M3) | 11 Dec 2026 | `proxy.ts` Host/Origin guards, backup throttling and retention, `secure_delete`, IST `today()`, feed/zip byte caps, ESLint `lib/db` boundary, and 3-file splits. |
 
 Owner checks still open: an end-to-end import with a real download and real-account
 balance verification. The SQLite path was tested on Node 26.7, not Node 24.
