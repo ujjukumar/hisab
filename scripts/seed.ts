@@ -15,7 +15,7 @@ import {
 } from '../lib/domain/balances.ts';
 
 /**
- * Invented sample data that recreates the look of docs/mockup.html.
+ * Invented sample data for the seed database and UI checks.
  * Every name, amount and holding here is made up. Nothing in this file is real.
  *
  * The generator is seeded, so `npm run seed` produces the same database every time.

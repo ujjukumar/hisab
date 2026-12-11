@@ -1,7 +1,7 @@
 # Hisaab
 
 A personal finance app for one owner in India. Everything lives in one SQLite
-file. Read [docs/PLAN.md](docs/PLAN.md) before starting a
+file. Read [PLAN.md](PLAN.md) before starting a
 phase; it holds the product and calculation rules. Keep its section 15 Progress
 log current with a short outcome, not a transcript of implementation steps.
 
@@ -9,7 +9,7 @@ log current with a short outcome, not a transcript of implementation steps.
 
 The live install is the VM `ujju@myvm`, in `/home/ujju/hisaab`. Connect with
 `ssh ujju@myvm -i "C:\Users\ujju\.ssh\myvm_ssh_key.pem"`. The Raspberry Pi is not used
-for Hisaab. [docs/HANDOFF.md](docs/HANDOFF.md) has the details.
+for Hisaab. [README.md](README.md#deployment-on-the-vm) has the details.
 
 - Node 24 on the VM comes from `/home/ujju/.local/opt/node24/bin`.
 - The live app is `hisaab.service` on `127.0.0.1:8787`, served on the tailnet at

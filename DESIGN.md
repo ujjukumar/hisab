@@ -1,6 +1,6 @@
 # Design: Hisaab
 
-The locked system. Every page, component, and redesign phase reads this first and shares it. Change it on purpose; the file is the rule. It reconciles the Refract visual identity with `docs/REDESIGN_PLAN.md` (Modern Web Guidance 1.0).
+The locked system. Every page, component, and redesign phase reads this first and shares it. Change it on purpose; the file is the rule. It reconciles the Refract visual identity with Modern Web Guidance 1.0.
 
 ## System
 - Genre: atmospheric editorial ledger
@@ -11,7 +11,7 @@ The locked system. Every page, component, and redesign phase reads this first an
 - Modes: System (default), Light, and Dark ("pool at night"); `<meta name="color-scheme">` and `color-scheme` on `:root` drive `light-dark()` tokens, backed by `localStorage` (with cross-tab `storage` sync and FOUC-prevention inline `<head>` script) plus the `hisaab-theme` cookie for SSR and `[data-theme]` scopes (such as `/dev/ui`)
 
 ## Tokens
-`styles/tokens.css` is the source of truth; the names are the project's own (mapped from `docs/REDESIGN_PLAN.md` concepts below). Color pairs use OKLCH raw values (`--*-light` / `--*-dark`) resolved via `light-dark()` inside `@supports (color: light-dark(white, black))`, with `@media (prefers-color-scheme: dark)` and `[data-theme]` fallbacks.
+`styles/tokens.css` is the source of truth; the names are the project's own (mapped from the Modern Web Guidance concepts below). Color pairs use OKLCH raw values (`--*-light` / `--*-dark`) resolved via `light-dark()` inside `@supports (color: light-dark(white, black))`, with `@media (prefers-color-scheme: dark)` and `[data-theme]` fallbacks.
 
 - **Surfaces & Borders:** `--page` (warm plaster / deep pool slate, canvas), `--surface` (elevated card), `--surface-2` (warm parchment stone neutral `oklch(95.4% 0.011 85)` in light mode, pool slate inset in dark mode — for inset strips, segmented tracks, hover states, and KPI wells), `--line` (`1px` crisp card/list hairline), `--line-strong` (emphasized hairline), `--field-edge` (input borders meeting ≥ 3:1 non-text contrast).
 - **Text:** `--heading`, `--text`, `--text-2`, `--text-3`, `--text-4` (muted/secondary roles verified at ≥ 4.5:1 text contrast against `--surface` and `--surface-2`).
@@ -21,7 +21,7 @@ The locked system. Every page, component, and redesign phase reads this first an
 - **Typography:** `--display: "Funnel Display", sans-serif`, `--sans: "Funnel Sans", system-ui, sans-serif`, `--mono: ui-monospace` (raw SMS and pairing codes only).
 
 ### Redesign Plan Token Reconciliation
-| `REDESIGN_PLAN.md` concept | Canonical `styles/tokens.css` token |
+| Redesign plan concept | Canonical `styles/tokens.css` token |
 |---|---|
 | `--bg-canvas` / `--bg-surface` / `--bg-subtle` | `--page` / `--surface` / `--surface-2` |
 | `--border-hairline` / `--border-strong` | `--line` / `--line-strong` |
