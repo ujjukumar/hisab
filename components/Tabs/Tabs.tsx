@@ -11,10 +11,6 @@ export type Tab = {
   count?: number;
   /** Read after the count by screen readers, e.g. 'waiting for review'. */
   countLabel?: string;
-  /** Also select the tab on pages below `href`, such as /money/sms/rules for /money/sms. */
-  match?: 'prefix';
-  /** Kept on the link, such as the year both Tax tabs show. */
-  query?: string;
 };
 
 /**
@@ -38,12 +34,11 @@ export function Tabs({
       role="tablist"
     >
       {tabs.map((tab) => {
-        const selected =
-          pathname === tab.href || (tab.match === 'prefix' && pathname.startsWith(`${tab.href}/`));
+        const selected = pathname === tab.href;
         return (
           <Link
             key={tab.href}
-            href={tab.query ? `${tab.href}?${tab.query}` : tab.href}
+            href={tab.href}
             role="tab"
             aria-selected={selected}
             aria-current={selected ? 'page' : undefined}

@@ -66,7 +66,6 @@ import {
   parseTxnFilters,
   type Params,
 } from '@/lib/queries/money';
-import { pendingSmsCount } from '@/lib/queries/sms';
 import {
   autoPrices,
   defaultCompounding,
@@ -218,7 +217,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             (await autoPrices()) &&
             feedAssets(rows.filter((r) => !r.sold).map((r) => r.asset)).length > 0,
         },
-        sms: { pending: pendingSmsCount() },
       })
     : [];
   const payFrom = accounts.find((a) => a.type === 'bank')?.id ?? null;

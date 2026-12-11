@@ -94,10 +94,6 @@ export function hasPendingMigrations(sqlite: DatabaseSync): boolean {
 
 /** Every app table, children before parents, so deleting in this order respects foreign keys. */
 export const TABLES = [
-  'sms_messages',
-  'sms_pairing_invites',
-  'sms_rules',
-  'sms_devices',
   'transactions',
   'investment_transactions',
   'prices',
@@ -109,13 +105,9 @@ export const TABLES = [
   'categories',
   'accounts',
   'settings',
-  'tax_years',
 ] as const;
 const REQUIRED_BACKUP_TABLES = TABLES.filter(
-  (table) =>
-    !(
-      ['sms_messages', 'sms_pairing_invites', 'sms_rules', 'sms_devices', 'benchmark_prices', 'benchmarks', 'tax_years'] as readonly string[]
-    ).includes(table),
+  (table) => !(['benchmark_prices', 'benchmarks'] as readonly string[]).includes(table),
 );
 
 /** Delete every row and restart the ids. Call `ensureDefaults` afterwards. */

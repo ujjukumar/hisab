@@ -270,7 +270,7 @@ function MergeForm({
       style={{ display: 'contents' }}
     >
       <p className={styles.mergeNote}>
-        Everything in {row.name} moves to the category you pick: its transactions, budgets and SMS
+        Everything in {row.name} moves to the category you pick: its transactions and budgets
         rules. Then {row.name} is deleted. This can’t be undone.
       </p>
       <SelectField

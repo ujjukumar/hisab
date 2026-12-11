@@ -22,11 +22,6 @@ system, and Git history for implementation detail.
   fees), sell/withdrawal the reverse (amount − fees), intraday moves profit in or
   loss out (break-even links nothing), dividend/interest becomes Income. The Money
   row stores `investment_txn_id`; deleting either row removes both, with Undo.
-- **SMS:** the paired phone posts to the tailnet-only receiver, encrypted until
-  decided. Pairing is a one-use, 10-minute QR (hashes only); v2 batches up to 50
-  to `/api/sms/v2/batch`. Exact learned rules auto-import, everything else waits
-  for review. A matching transfer within three days is offered for linking, never
-  auto-imported. Decisions stay in History.
 
 ## 6. Calculations (`lib/domain`, pure and unit-tested)
 
@@ -57,10 +52,6 @@ system, and Git history for implementation detail.
 - **Performance:** range start and end included, spaced by calendar time; YTD
   follows the financial year. Up to eight owner-chosen benchmarks use Yahoo
   Finance closes in the index's own currency.
-- **Tax:** new regime, April–March, from FY 2024-25; FIFO lots; rates changed
-  23 Jul 2024; losses set off against higher-rate gains first. Salary worked back
-  from take-home unless Form 16 replaces it; rebate, marginal relief, 4% cess,
-  less TDS and tax paid. See [lib/domain/tax.ts](lib/domain/tax.ts).
 
 ## 13. Decisions (settled)
 
@@ -75,8 +66,7 @@ system, and Git history for implementation detail.
 | Daily change | Last two prices for 1 day; calendar dates otherwise |
 | Automatic prices | AMFI, NSE and BSE whole-market files, daily on open, optional backfill |
 | Unpublished prices | Missing after three days counts as not published; owner can recheck |
-| Cost method | Average cost for holdings, first in, first out for tax |
-| Tax year | Fixed April–March, new regime only |
+| Cost method | Average cost for holdings |
 | Short holdings | Under 365 days show "abs." |
 | Investment payments | Optional linked Money transaction |
 | FD interest | Quarterly by default, editable |
@@ -93,6 +83,8 @@ Get agreement before changing any of these.
 - Inflation-adjusted returns and official index levels.
 - Rule-based insights ("Dining is 30% above your 3-month average").
 - Split transactions, receipts, multiple currencies.
+- Tax estimates with capital gains, added back later.
+- Import transactions from email, replacing SMS.
 
 ## 15. Progress log
 
@@ -113,6 +105,7 @@ Get agreement before changing any of these.
 | Docs consolidation | 11 Dec 2026 | `PLAN.md` moved to the root and trimmed; VM handoff folded into `README.md`; three stale docs removed. |
 | Plan trim | 11 Dec 2026 | Cut the reference to the rules code depends on; sections 5, 6, 13 and 15 kept. |
 | Docs rewrite | 11 Dec 2026 | `README.md` and `PLAN.md` rewritten to essentials; `CLAUDE.md` renamed to `AGENTS.md`. |
+| Remove Tax and SMS | 11 Dec 2026 | Both slices removed; migration 15 drops 5 tables; `uqr` removed; about 9,300 lines gone. |
 
 Owner checks still open: an end-to-end import with a real download and real-account
 balance verification. The SQLite path was tested on Node 26.7, not Node 24.

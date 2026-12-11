@@ -619,7 +619,6 @@ const WIPE = [
   'categories',
   'accounts',
   'settings',
-  'tax_years',
 ];
 
 withTransaction(sqlite, () => {
@@ -934,7 +933,7 @@ withTransaction(sqlite, () => {
     }),
   );
 
-  /* sold investments and other income, so the Tax tab has a year to work out */
+  /* sold investments and other income */
   const soldOut: {
     name: string;
     type: string;
@@ -1042,12 +1041,6 @@ withTransaction(sqlite, () => {
       }),
     );
   }
-  sqlite
-    .prepare(
-      `INSERT INTO tax_years (year, gross_salary, salary_tds, other_tds, tax_paid, other_income)
-       VALUES (2025, ?, ?, 0, 0, 0)`,
-    )
-    .run(rupees(1860000), rupees(152400));
 
   /* ---------- money history, Oct 2025 to Aug 2026 ---------- */
   const cardSpendByMonth = new Map<string, number>();

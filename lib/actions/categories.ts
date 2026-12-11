@@ -3,7 +3,7 @@
 import { and, eq, inArray, max, ne } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db/client';
-import { budgets, categories, smsMessages, smsRules, transactions } from '@/lib/db/schema';
+import { budgets, categories, transactions } from '@/lib/db/schema';
 import { mergeBudgetRows } from '@/lib/domain/budgets';
 import type { IsoMonth } from '@/lib/domain/dates';
 import {
@@ -112,8 +112,8 @@ export async function deleteCategory(id: number): Promise<ActionResult> {
 }
 
 /**
- * Fold one category into another of the same kind: its transactions, budgets, SMS rules
- * and waiting SMS move across, then it is deleted. Budgets that overlap are added up.
+ * Fold one category into another of the same kind: its transactions and budgets
+ * move across, then it is deleted. Budgets that overlap are added up.
  */
 export async function mergeCategory(fromId: number, intoId: number): Promise<ActionResult> {
   const from = idSchema.safeParse(fromId);
@@ -134,18 +134,6 @@ export async function mergeCategory(fromId: number, intoId: number): Promise<Act
     tx.update(transactions)
       .set({ categoryId: target.id, updatedAt: stamp })
       .where(eq(transactions.categoryId, source.id))
-      .run();
-    tx.update(smsRules)
-      .set({ incomeCategoryId: target.id, updatedAt: stamp })
-      .where(eq(smsRules.incomeCategoryId, source.id))
-      .run();
-    tx.update(smsRules)
-      .set({ expenseCategoryId: target.id, updatedAt: stamp })
-      .where(eq(smsRules.expenseCategoryId, source.id))
-      .run();
-    tx.update(smsMessages)
-      .set({ proposedCategoryId: target.id, updatedAt: stamp })
-      .where(eq(smsMessages.proposedCategoryId, source.id))
       .run();
 
     const history = (id: number) =>

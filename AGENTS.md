@@ -53,8 +53,8 @@ relative imports inside them need explicit `.ts` extensions.
 - Only `lib/queries` and `lib/actions` touch the database. Components never import `lib/db`.
 - Every server action validates with Zod, runs writes in a transaction, revalidates affected paths and returns the standard result shape.
 - Components live in their own folder with a CSS Module. Use CSS variables from `styles/tokens.css` only; no raw hex colours in components.
-- Every function in `lib/domain` has unit tests, including edge cases (zero units, sell everything, split, missing prices, leap years).
-- Add a dependency only when it clearly earns its place, and mention why in the phase summary. Approved: next, react, react-dom, typescript, drizzle-orm, drizzle-kit, zod, decimal.js, vitest, eslint, prettier, server-only, a zip library for the full export, and uqr for the SMS pairing QR code.
+- Keep tests to a minimal safety net: core money maths (holdings, valuation, balances, budgets, XIRR, dates) plus migration, backup and undo paths. Add a test where a mistake would change money or lose data.
+- Add a dependency only when it clearly earns its place, and mention why in the phase summary. Approved: next, react, react-dom, typescript, drizzle-orm, drizzle-kit, zod, decimal.js, vitest, eslint, prettier, server-only, and a zip library for the full export.
 
 ## Copy and design rules
 

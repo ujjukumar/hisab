@@ -39,30 +39,6 @@ Settings → Remove sample data and start fresh clears all rows after typing
 backup. Settings → Export everything downloads one CSV per table, amounts in
 paise (divide by 100 for rupees).
 
-## SMS imports
-
-Optional. Set outside the repository:
-
-```text
-SMS_ENCRYPTION_KEY=<base64 32-byte key>
-SMS_PAIRING_URL=https://<this-pc>.<tailnet>.ts.net
-```
-
-Keep the encryption key: changing it makes queued SMS unreadable. Pair a phone in
-Money → SMS → Pair a phone with the one-time QR (one use, 10 minutes). The Android
-app sends `Authorization: Bearer <token>`, up to 50 SMS at a time to
-`POST /api/sms/v2/batch`, and checks `GET /api/sms/v2/status`. The older
-single-SMS `/api/sms/inbound` still works. Errors are JSON with a `code`: 400
-`invalid_json` / `invalid_batch`, 401 token missing, unknown, revoked or
-installation mismatch (pair again), 413 `too_large`, 503 `server_not_configured`.
-
-Exact learned rules auto-import; everything else waits in Money → SMS → Review,
-where you edit the proposed transaction. Choose Transfer for money between your
-own accounts; a matching transfer within three days is offered for linking rather
-than adding a duplicate. History, Rules and Devices hold past decisions, learned
-rules and paired phones. Never put real SMS text in tests, seed data, screenshots
-or logs.
-
 ## Prices and benchmarks
 
 Once a day on open, Hisaab fetches AMFI NAVs and NSE/BSE closing prices for funds,
