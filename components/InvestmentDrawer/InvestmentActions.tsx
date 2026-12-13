@@ -13,6 +13,7 @@ import {
 import { fetchInvestmentPrices } from '@/lib/actions/prices';
 import { ACTION_LABELS } from '@/lib/domain/assets';
 import { formatDate } from '@/lib/domain/format';
+import { hasPriceFeed } from '@/lib/domain/priceFeeds';
 import type { AssetOption, InvTxnRow } from '@/lib/queries/investments';
 import { useInvestmentDrawer } from './drawerShared';
 
@@ -142,14 +143,14 @@ export function HoldingRowMenu({ asset, compact }: { asset: AssetOption; compact
         { label: 'Record transaction', onSelect: () => open({ kind: 'txn', assetId: asset.id }) },
         ...(asset.valuation === 'fd' || asset.sold
           ? []
-          : [
-              {
-                label: asset.valuation === 'units' ? 'Fetch price' : 'Update value',
-                onSelect: asset.valuation === 'units'
-                  ? fetchPrices
-                  : () => open({ kind: 'updates', ids: [asset.id] }),
-              },
-            ]),
+          : hasPriceFeed(asset)
+            ? [{ label: 'Fetch price', onSelect: fetchPrices }]
+            : [
+                {
+                  label: asset.valuation === 'units' ? 'Update price' : 'Update value',
+                  onSelect: () => open({ kind: 'updates', ids: [asset.id] }),
+                },
+              ]),
         {
           label: 'See transactions',
           onSelect: () => router.push(`/investments/transactions?asset=${asset.id}`),

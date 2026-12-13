@@ -24,6 +24,7 @@ import {
   gainClass,
 } from '@/lib/domain/format';
 import { PERIODS, investmentPeriodRows, linePoints, periodStart, seriesCadence, type Period } from '@/lib/domain/performance';
+import { hasPriceFeed } from '@/lib/domain/priceFeeds';
 import { fdValue } from '@/lib/domain/valuation';
 import {
   assetOptions,
@@ -90,10 +91,14 @@ export default async function HoldingPage({
         actions={
           <>
             <RecordTransactionButton assetId={id} />
-            {!row.sold && (units ? (
+            {!row.sold && (hasPriceFeed(asset) ? (
               <FetchPricesButton variant="button" ids={[id]} label="Fetch price" />
-            ) : asset.valuation === 'manual' ? (
-              <UpdateValuesButton variant="button" ids={[id]} label="Update value" />
+            ) : asset.valuation === 'units' || asset.valuation === 'manual' ? (
+              <UpdateValuesButton
+                variant="button"
+                ids={[id]}
+                label={asset.valuation === 'units' ? 'Update price' : 'Update value'}
+              />
             ) : null)}
             <HoldingRowMenu asset={option} compact />
           </>

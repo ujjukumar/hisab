@@ -154,19 +154,28 @@ export type FeedAsset = {
   navStartDate?: IsoDate;
 };
 
+/** Whether automatic market feeds (AMFI/NSE/BSE) can price this holding. */
+export function hasPriceFeed(asset: Pick<Asset, 'type' | 'valuation' | 'symbol'>): boolean {
+  const isin = (asset.symbol ?? '').trim().toUpperCase();
+  return (
+    asset.valuation === 'units' &&
+    (asset.type === 'mutual_fund' || asset.type === 'stock' || asset.type === 'etf') &&
+    ISIN_RE.test(isin)
+  );
+}
+
 /** Unit-priced funds, stocks and ETFs whose symbol is an ISIN. Nothing else is ever priced automatically. */
 export function feedAssets(assets: Asset[]): FeedAsset[] {
   return assets.flatMap((a): FeedAsset[] => {
+    if (!hasPriceFeed(a)) return [];
     const isin = (a.symbol ?? '').trim().toUpperCase();
-    if (a.valuation !== 'units' || !ISIN_RE.test(isin)) return [];
     if (a.type === 'mutual_fund') return [{
       id: a.id,
       isin,
       feed: 'amfi',
       ...(a.navStartDate ? { navStartDate: a.navStartDate as IsoDate } : {}),
     }];
-    if (a.type === 'stock' || a.type === 'etf') return [{ id: a.id, isin, feed: 'nse' }];
-    return [];
+    return [{ id: a.id, isin, feed: 'nse' }];
   });
 }
 

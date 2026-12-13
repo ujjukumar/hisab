@@ -19,6 +19,7 @@ import {
 import type { Paise } from '@/lib/domain/money';
 import { periodTotals, type Period, type PeriodRow } from '@/lib/domain/performance';
 import { totals, type HoldingRow } from '@/lib/domain/portfolio';
+import { hasPriceFeed } from '@/lib/domain/priceFeeds';
 import type { AssetOption } from '@/lib/queries/investments';
 import { holdingsColumns, retTone, type Group } from './holdingsColumns';
 
@@ -90,8 +91,11 @@ export function HoldingsTables({
           date,
         );
         const updatable = groupRows.filter((r) => !r.sold && r.asset.valuation !== 'fd');
-        const priced = updatable.filter((r) => r.asset.valuation === 'units');
-        const manual = updatable.filter((r) => r.asset.valuation === 'manual');
+        const priced = updatable.filter((r) => hasPriceFeed(r.asset));
+        const manual = updatable.filter((r) => !hasPriceFeed(r.asset));
+        const manualLabel = manual.every((r) => r.asset.valuation === 'units')
+          ? `Update prices for ${g.title}`
+          : `Update values for ${g.title}`;
         return (
           <DataTable
             key={g.key}
@@ -104,7 +108,7 @@ export function HoldingsTables({
                 />
                 <UpdateValuesButton
                   ids={manual.map((r) => r.asset.id)}
-                  label={`Update values for ${g.title}`}
+                  label={manualLabel}
                 />
                 <IconLink
                   icon="download"
