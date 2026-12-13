@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/lib/db/connect';
 import { assets, investmentTransactions, type Asset } from '@/lib/db/schema';
 import { formatDate } from '@/lib/domain/format';
@@ -50,13 +50,14 @@ const dedupeKey = (t: { date: string; action: string; units: string | null }) =>
 
 export function planImport(
   db: Db,
+  profileId: number,
   file: VrFile,
   choices: ImportChoices = { match: {}, assetClass: {} },
 ): ImportPlan {
   const unitAssets = db
     .select({ id: assets.id, name: assets.name, symbol: assets.symbol })
     .from(assets)
-    .where(eq(assets.valuation, 'units'))
+    .where(and(eq(assets.profileId, profileId), eq(assets.valuation, 'units')))
     .orderBy(assets.name)
     .all();
   const bySymbol = new Map(
@@ -113,7 +114,12 @@ export function planImport(
           splitTo: investmentTransactions.splitTo,
         })
         .from(investmentTransactions)
-        .where(inArray(investmentTransactions.assetId, assetIds))
+        .where(
+          and(
+            eq(investmentTransactions.profileId, profileId),
+            inArray(investmentTransactions.assetId, assetIds),
+          ),
+        )
         .all()
     : [];
 

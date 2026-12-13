@@ -72,6 +72,7 @@ describe('returnSeries incremental sweep parity', () => {
       assets: [
         {
           id: 1,
+          profileId: 1,
           name: 'Equity Fund',
           type: 'mutual_fund',
           assetClass: 'equity',
@@ -90,6 +91,7 @@ describe('returnSeries incremental sweep parity', () => {
         },
         {
           id: 2,
+          profileId: 1,
           name: 'Split Stock',
           type: 'stock',
           assetClass: 'equity',
@@ -108,6 +110,7 @@ describe('returnSeries incremental sweep parity', () => {
         },
         {
           id: 3,
+          profileId: 1,
           name: 'Bank FD',
           type: 'fixed_deposit',
           assetClass: 'debt',
@@ -126,6 +129,7 @@ describe('returnSeries incremental sweep parity', () => {
         },
         {
           id: 4,
+          profileId: 1,
           name: 'PPF Account',
           type: 'ppf',
           assetClass: 'debt',

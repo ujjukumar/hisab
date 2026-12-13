@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { AuthError, getSession, requireAdmin } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { addDays, today } from '@/lib/domain/dates';
 import { settings } from '@/lib/db/schema';
@@ -15,7 +16,7 @@ import {
   priceWorkKey,
 } from '@/lib/domain/priceFeeds';
 import { amfiOn } from '@/lib/feeds';
-import { freshPortfolioData, priceGaps } from '@/lib/queries/investments';
+import { allPortfolioDataForAdmin, priceGaps } from '@/lib/queries/investments';
 import { failed, type ActionFailure } from '@/lib/validation/money';
 import { fetchAndSave } from './priceDownloads';
 import {
@@ -62,7 +63,7 @@ async function runJob(id: string, owner: string): Promise<void> {
       }
       const asOf = today();
       const needs = pendingPriceNeeds(
-        freshPortfolioData(),
+        allPortfolioDataForAdmin(),
         asOf,
         new Set(job.attempted),
         priceGaps(),
@@ -177,6 +178,8 @@ function kickJob(): void {
 }
 
 export async function priceJobStatus(): Promise<PriceJobStatus | null> {
+  const session = await getSession();
+  if (!session || session.user.role !== 'admin') return null;
   kickJob();
   const job = readPriceJob(db);
   if (!job) return null;
@@ -191,6 +194,7 @@ export async function priceJobStatus(): Promise<PriceJobStatus | null> {
 }
 
 export async function startPriceJob(): Promise<PriceJobStatus | null> {
+  await requireAdmin();
   db.transaction((tx) => {
     const previous = readPriceJob(tx);
     if (previous?.state === 'running' || previous?.state === 'stopping') return;
@@ -212,6 +216,7 @@ export async function startPriceJob(): Promise<PriceJobStatus | null> {
 }
 
 export async function stopPriceJob(): Promise<PriceJobStatus | null> {
+  await requireAdmin();
   db.transaction((tx) => {
     const job = readPriceJob(tx);
     if (job?.state === 'running') writePriceJob(tx, { ...job, state: 'stopping' });
@@ -222,6 +227,12 @@ export async function stopPriceJob(): Promise<PriceJobStatus | null> {
 
 /** Forget prices recorded as not published, so the next run looks for them again. */
 export async function recheckMissingPrices(): Promise<{ ok: true } | ActionFailure> {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
   const job = readPriceJob(db);
   if (job?.state === 'running' || job?.state === 'stopping')
     return failed('Wait for past prices to finish, then check again.');

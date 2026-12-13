@@ -46,20 +46,23 @@ const yearLabel = (year: number, basis: Basis, startMonth: number) =>
 
 /** Income and spending by category and month for one financial or calendar year, from `?year&basis`. */
 export async function yearReport(
+  profileId: number,
   params: Record<string, string | string[] | undefined>,
 ): Promise<YearReport> {
   const basis: Basis = params.basis === 'cal' ? 'cal' : 'fy';
-  const startMonth = basis === 'fy' ? await financialYearStartMonth() : 1;
+  const startMonth = basis === 'fy' ? await financialYearStartMonth(profileId) : 1;
 
   const latest = financialYearOf(today(), startMonth);
   const firstDates = [
     db
       .select({ d: min(transactions.date) })
       .from(transactions)
+      .where(eq(transactions.profileId, profileId))
       .get()?.d,
     db
       .select({ d: min(investmentTransactions.date) })
       .from(investmentTransactions)
+      .where(eq(investmentTransactions.profileId, profileId))
       .get()?.d,
   ].filter((d): d is string => !!d);
   const earliest = firstDates.length
@@ -86,6 +89,7 @@ export async function yearReport(
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .where(
       and(
+        eq(transactions.profileId, profileId),
         ne(transactions.type, 'transfer'),
         gte(transactions.date, from),
         lte(transactions.date, to),
@@ -120,7 +124,13 @@ export async function yearReport(
       fees: investmentTransactions.fees,
     })
     .from(investmentTransactions)
-    .where(and(gte(investmentTransactions.date, from), lte(investmentTransactions.date, to)))
+    .where(
+      and(
+        eq(investmentTransactions.profileId, profileId),
+        gte(investmentTransactions.date, from),
+        lte(investmentTransactions.date, to),
+      ),
+    )
     .all();
 
   return {

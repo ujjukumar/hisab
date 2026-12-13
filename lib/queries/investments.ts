@@ -53,8 +53,12 @@ const txnColumns = {
   splitTo: investmentTransactions.splitTo,
 };
 
-function allTxns(): (HoldingTxn & { assetId: number })[] {
-  return db.select(txnColumns).from(investmentTransactions).all();
+function allTxns(profileId: number): (HoldingTxn & { assetId: number })[] {
+  return db
+    .select(txnColumns)
+    .from(investmentTransactions)
+    .where(eq(investmentTransactions.profileId, profileId))
+    .all();
 }
 
 /**
@@ -62,13 +66,19 @@ function allTxns(): (HoldingTxn & { assetId: number })[] {
  * and `add` put in. Returns what to tell the owner, or null when every sale is still covered.
  */
 export function unitsProblem(
+  profileId: number,
   assetId: number,
   change: { remove?: number; add?: HoldingTxn },
 ): { message: string; field?: string } | null {
   const txns: HoldingTxn[] = db
     .select(txnColumns)
     .from(investmentTransactions)
-    .where(eq(investmentTransactions.assetId, assetId))
+    .where(
+      and(
+        eq(investmentTransactions.profileId, profileId),
+        eq(investmentTransactions.assetId, assetId),
+      ),
+    )
     .all()
     .filter((t) => t.id !== change.remove);
   if (change.add) txns.push(change.add);
@@ -87,10 +97,33 @@ export function unitsProblem(
 
 // ponytail: the whole portfolio is replayed from every transaction on each request.
 // Fine for one household's few hundred rows; cache holdings per asset if it ever drags.
-/** Everything the portfolio is worked out from, loaded once per request. */
-export const freshPortfolioData = (): PortfolioData => ({
+/** Everything `profileId`'s portfolio is worked out from. */
+export const freshPortfolioData = (profileId: number): PortfolioData => ({
+  assets: db
+    .select()
+    .from(assets)
+    .where(eq(assets.profileId, profileId))
+    .orderBy(asc(assets.name))
+    .all(),
+  txns: allTxns(profileId),
+  prices: db
+    .select({ assetId: prices.assetId, date: prices.date, price: prices.price })
+    .from(prices)
+    .innerJoin(assets, eq(prices.assetId, assets.id))
+    .where(eq(assets.profileId, profileId))
+    .all(),
+  valuations: db
+    .select({ assetId: valuations.assetId, date: valuations.date, value: valuations.value })
+    .from(valuations)
+    .innerJoin(assets, eq(valuations.assetId, assets.id))
+    .where(eq(assets.profileId, profileId))
+    .all(),
+});
+
+/** Admin-only whole-database portfolio slice used solely for background market price backfill. */
+export const allPortfolioDataForAdmin = (): PortfolioData => ({
   assets: db.select().from(assets).orderBy(asc(assets.name)).all(),
-  txns: allTxns(),
+  txns: db.select(txnColumns).from(investmentTransactions).all(),
   prices: db
     .select({ assetId: prices.assetId, date: prices.date, price: prices.price })
     .from(prices)
@@ -103,10 +136,18 @@ export const freshPortfolioData = (): PortfolioData => ({
 
 export const portfolioData = cache(freshPortfolioData);
 
-/** Every asset's holding and value on `date`, worked out once per request. */
-export const portfolio = cache((date: IsoDate = today()): HoldingRow[] =>
-  buildPortfolio(portfolioData(), date),
+/** Every asset's holding and value on `date` for `profileId`, worked out once per request. */
+export const portfolio = cache((profileId: number, date: IsoDate = today()): HoldingRow[] =>
+  buildPortfolio(portfolioData(profileId), date),
 );
+
+export function getAssetDetail(
+  profileId: number,
+  assetId: number,
+  date: IsoDate = today(),
+): HoldingRow | null {
+  return portfolio(profileId, date).find((r) => r.asset.id === assetId) ?? null;
+}
 
 /** The Overview's `?group=` and `?sold=1`, applied to the portfolio. Shared with its CSV export. */
 export function pickHoldings(all: HoldingRow[], params: Params) {
@@ -150,8 +191,8 @@ export type AssetOption = Pick<
   value: Paise;
 };
 
-export function assetOptions(): AssetOption[] {
-  return portfolio().map((r) => ({
+export function assetOptions(profileId: number): AssetOption[] {
+  return portfolio(profileId).map((r) => ({
     id: r.asset.id,
     name: r.asset.name,
     type: r.asset.type,
@@ -248,12 +289,15 @@ export type InvTxnRow = HoldingTxn & {
 };
 
 export function listInvestmentTxns(
+  profileId: number,
   f: InvTxnFilters,
   options: { all?: boolean; id?: number } = {},
 ): { rows: InvTxnRow[]; count: number } {
   const pattern = `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const group = GROUPS.find((g) => g.key === f.group);
   const where = and(
+    eq(investmentTransactions.profileId, profileId),
+    eq(assets.profileId, profileId),
     options.id ? eq(investmentTransactions.id, options.id) : undefined,
     f.from ? gte(investmentTransactions.date, f.from) : undefined,
     f.to ? lte(investmentTransactions.date, f.to) : undefined,
@@ -289,10 +333,19 @@ export function listInvestmentTxns(
     })
     .from(investmentTransactions)
     .innerJoin(assets, eq(investmentTransactions.assetId, assets.id))
-    .leftJoin(transactions, eq(transactions.investmentTxnId, investmentTransactions.id))
+    .leftJoin(
+      transactions,
+      and(
+        eq(transactions.investmentTxnId, investmentTransactions.id),
+        eq(transactions.profileId, profileId),
+      ),
+    )
     .leftJoin(
       accounts,
-      sql`${accounts.id} = coalesce(${transactions.accountId}, ${transactions.toAccountId})`,
+      and(
+        sql`${accounts.id} = coalesce(${transactions.accountId}, ${transactions.toAccountId})`,
+        eq(accounts.profileId, profileId),
+      ),
     )
     .where(where)
     .orderBy(desc(investmentTransactions.date), desc(investmentTransactions.id));
@@ -301,7 +354,7 @@ export function listInvestmentTxns(
   // Balance units need every earlier transaction of the asset, not just the filtered ones.
   const unitsAfter = new Map<number, string>();
   const byAsset = new Map<number, HoldingTxn[]>();
-  for (const t of allTxns()) byAsset.set(t.assetId, [...(byAsset.get(t.assetId) ?? []), t]);
+  for (const t of allTxns(profileId)) byAsset.set(t.assetId, [...(byAsset.get(t.assetId) ?? []), t]);
   for (const assetId of new Set(found.map((r) => r.assetId))) {
     for (const [id, u] of computeHolding(byAsset.get(assetId) ?? []).unitsAfter) {
       unitsAfter.set(id, u.toFixed());
@@ -345,8 +398,8 @@ export function listInvestmentTxns(
 }
 
 /** One investment transaction, for the drawer opened from a Money row's "Open investment transaction". */
-export function getInvestmentTxn(id: number): InvTxnRow | null {
-  return listInvestmentTxns(parseInvTxnFilters({}), { id }).rows[0] ?? null;
+export function getInvestmentTxn(profileId: number, id: number): InvTxnRow | null {
+  return listInvestmentTxns(profileId, parseInvTxnFilters({}), { id }).rows[0] ?? null;
 }
 
 /* ---------- holding detail ---------- */
@@ -357,8 +410,12 @@ export type HistoryPoint = { date: IsoDate; invested: Paise; worth: Paise };
  * Invested vs worth for one holding: at each price or statement date (month-ends for
  * FDs), plus today. Prices before the first transaction are left out.
  */
-export function holdingHistory(assetId: number, from: IsoDate | null = null): HistoryPoint[] {
-  const data = portfolioData();
+export function holdingHistory(
+  profileId: number,
+  assetId: number,
+  from: IsoDate | null = null,
+): HistoryPoint[] {
+  const data = portfolioData(profileId);
   const asset = data.assets.find((a) => a.id === assetId);
   const first = data.txns
     .filter((t) => t.assetId === assetId)
@@ -382,13 +439,13 @@ export function holdingHistory(assetId: number, from: IsoDate | null = null): Hi
 /* ---------- performance ---------- */
 
 /** The Performance tab's `?asof=`, `?period=` and custom `?from=`, and each holding's figures for them. Shared with its CSV export. */
-export function periodPerformance(params: Params, yearStartMonth: number) {
+export function periodPerformance(profileId: number, params: Params, yearStartMonth: number) {
   const { one } = paramReader(params);
   const now = today();
   const asked = one('asof');
   const asOf = isValidDate(asked) && asked <= now ? asked : now;
   const { period, customFrom } = choosePeriod(one('period'), one('from'), asOf);
-  const data = portfolioData();
+  const data = portfolioData(profileId);
   if (period === 'custom') return { asOf, period, from: customFrom, rows: periodRows(data, customFrom, asOf) };
   const rows = investmentPeriodRows(data, period, asOf, yearStartMonth);
   const fallback = periodStart(period, asOf, yearStartMonth);
@@ -398,14 +455,14 @@ export function periodPerformance(params: Params, yearStartMonth: number) {
   return { asOf, period, from, rows };
 }
 
-/** Scheduled daily prices still missing for linked investments. */
+/** Scheduled daily prices still missing for linked investments across the household (admin backfill). */
 export function pastPriceDates(): {
   date: IsoDate;
   funds: boolean;
   listed: boolean;
   cadence: 'daily';
 }[] {
-  return pastPriceNeeds(portfolioData(), today(), priceGaps()).map((n) => ({
+  return pastPriceNeeds(allPortfolioDataForAdmin(), today(), priceGaps()).map((n) => ({
     date: n.date,
     cadence: n.cadence,
     funds: n.linked.some((a) => a.feed === 'amfi'),

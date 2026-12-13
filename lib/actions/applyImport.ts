@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/lib/db/connect';
 import { accounts, assets, investmentTransactions, prices, transactions } from '@/lib/db/schema';
 import { ACTION_LABELS } from '@/lib/domain/assets';
@@ -17,16 +17,24 @@ export const NOTHING_NEW =
 
 export function applyImport(
   db: Db,
+  profileId: number,
   file: VrFile,
   choices: ImportChoices,
   accountId: number | null,
 ): { ok: true; added: number } | { ok: false; message: string } {
   return db.transaction((tx) => {
-    const plan = planImport(db, file, choices);
+    const plan = planImport(db, profileId, file, choices);
     const [problem] = plan.problems;
     if (problem) return { ok: false, message: problem };
     if (!plan.add.length) return { ok: false, message: NOTHING_NEW };
-    if (accountId && !tx.select().from(accounts).where(eq(accounts.id, accountId)).get()) {
+    if (
+      accountId &&
+      !tx
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.id, accountId), eq(accounts.profileId, profileId)))
+        .get()
+    ) {
       return { ok: false, message: 'That account no longer exists. Choose another.' };
     }
 
@@ -36,7 +44,7 @@ export function applyImport(
         if (inv.setSymbol) {
           tx.update(assets)
             .set({ symbol: inv.isin, updatedAt: new Date().toISOString() })
-            .where(eq(assets.id, inv.assetId))
+            .where(and(eq(assets.id, inv.assetId), eq(assets.profileId, profileId)))
             .run();
         }
         ids.set(inv.isin, { id: inv.assetId, name: inv.assetName ?? inv.name });
@@ -45,6 +53,7 @@ export function applyImport(
         const { id } = tx
           .insert(assets)
           .values({
+            profileId,
             name,
             type: inv.type,
             assetClass: inv.assetClass,
@@ -63,6 +72,7 @@ export function applyImport(
       const { id } = tx
         .insert(investmentTransactions)
         .values({
+          profileId,
           assetId: asset.id,
           date: r.date,
           action: r.action,
@@ -84,6 +94,7 @@ export function applyImport(
       if (accountId) {
         tx.insert(transactions)
           .values({
+            profileId,
             ...linkedMoneyRow(r, accountId, null),
             date: r.date,
             description: `${ACTION_LABELS[r.action]}, ${asset.name}`,

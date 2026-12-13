@@ -25,7 +25,7 @@ import { financialYearStartMonth } from './settings';
 
 // ponytail: balances replay every transaction on each request. Fine for a
 // household's few thousand rows a year; add a per-account running total if it ever drags.
-export function allFlows(): Flow[] {
+export function allFlows(profileId: number): Flow[] {
   return db
     .select({
       date: transactions.date,
@@ -35,6 +35,7 @@ export function allFlows(): Flow[] {
       toAccountId: transactions.toAccountId,
     })
     .from(transactions)
+    .where(eq(transactions.profileId, profileId))
     .all();
 }
 
@@ -55,12 +56,13 @@ export type AccountRow = {
   transactionCount: number;
 };
 
-/** Every account with its balance at the end of `onDate`. */
-export function listAccounts(onDate: IsoDate = today()): AccountRow[] {
-  const flows = allFlows();
+/** Every account of `profileId` with its balance at the end of `onDate`. */
+export function listAccounts(profileId: number, onDate: IsoDate = today()): AccountRow[] {
+  const flows = allFlows(profileId);
   return db
     .select()
     .from(accounts)
+    .where(eq(accounts.profileId, profileId))
     .orderBy(asc(accounts.sortOrder), asc(accounts.id))
     .all()
     .map((a) => {
@@ -97,7 +99,7 @@ export type CategoryOption = {
   archived: boolean;
 };
 
-export function listCategories(): CategoryOption[] {
+export function listCategories(profileId: number): CategoryOption[] {
   return db
     .select({
       id: categories.id,
@@ -107,6 +109,7 @@ export function listCategories(): CategoryOption[] {
       archived: sql<boolean>`${categories.archived} = 1`.mapWith(Boolean),
     })
     .from(categories)
+    .where(eq(categories.profileId, profileId))
     .orderBy(asc(categories.sortOrder), asc(categories.name))
     .all();
 }
@@ -114,11 +117,11 @@ export function listCategories(): CategoryOption[] {
 export type CategoryRow = CategoryOption & { count: number; total: Paise; used: boolean };
 
 /** Every category with its transactions this financial year, and whether anything refers to it at all. */
-export async function listCategoriesWithTotals(): Promise<{
+export async function listCategoriesWithTotals(profileId: number): Promise<{
   rows: CategoryRow[];
   yearLabel: string;
 }> {
-  const startMonth = await financialYearStartMonth();
+  const startMonth = await financialYearStartMonth(profileId);
   const year = financialYearOf(today(), startMonth);
   const range = financialYearRange(year, startMonth);
   const totals = new Map(
@@ -129,18 +132,32 @@ export async function listCategoriesWithTotals(): Promise<{
         total: sum(transactions.amount).mapWith(Number),
       })
       .from(transactions)
-      .where(and(gte(transactions.date, range.from), lte(transactions.date, range.to)))
+      .where(
+        and(
+          eq(transactions.profileId, profileId),
+          gte(transactions.date, range.from),
+          lte(transactions.date, range.to),
+        ),
+      )
       .groupBy(transactions.categoryId)
       .all()
       .map((r) => [r.id, r]),
   );
   const used = new Set(
     [
-      ...db.selectDistinct({ id: transactions.categoryId }).from(transactions).all(),
-      ...db.selectDistinct({ id: budgets.categoryId }).from(budgets).all(),
+      ...db
+        .selectDistinct({ id: transactions.categoryId })
+        .from(transactions)
+        .where(eq(transactions.profileId, profileId))
+        .all(),
+      ...db
+        .selectDistinct({ id: budgets.categoryId })
+        .from(budgets)
+        .where(eq(budgets.profileId, profileId))
+        .all(),
     ].map((r) => r.id),
   );
-  const rows = listCategories().map((c) => ({
+  const rows = listCategories(profileId).map((c) => ({
     ...c,
     count: totals.get(c.id)?.n ?? 0,
     total: totals.get(c.id)?.total ?? 0,
@@ -236,9 +253,10 @@ export function wholeMonth(from: IsoDate, to: IsoDate): IsoMonth | null {
 
 const toAccount = alias(accounts, 'to_account');
 
-function whereFor(f: TxnFilters): SQL | undefined {
+function whereFor(profileId: number, f: TxnFilters): SQL | undefined {
   const pattern = `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   return and(
+    eq(transactions.profileId, profileId),
     gte(transactions.date, f.from),
     lte(transactions.date, f.to),
     f.type ? eq(transactions.type, f.type) : undefined,
@@ -274,10 +292,11 @@ export type TxnRow = {
 };
 
 export function listTransactions(
+  profileId: number,
   f: TxnFilters,
   options: { all?: boolean } = {},
 ): { rows: TxnRow[]; count: number; income: Paise; spending: Paise } {
-  const where = whereFor(f);
+  const where = whereFor(profileId, f);
   const totals = db
     .select({
       count: count(),
@@ -345,19 +364,23 @@ export function asOfDate(month: IsoMonth): IsoDate {
   return end < now ? end : now;
 }
 
-export function moneyStrip(month: IsoMonth = currentMonth()): MoneyStrip {
+export function moneyStrip(profileId: number, month: IsoMonth = currentMonth()): MoneyStrip {
   const summary = summarise(
     db
       .select({ type: transactions.type, amount: transactions.amount })
       .from(transactions)
       .where(
-        and(gte(transactions.date, startOfMonth(month)), lte(transactions.date, endOfMonth(month))),
+        and(
+          eq(transactions.profileId, profileId),
+          gte(transactions.date, startOfMonth(month)),
+          lte(transactions.date, endOfMonth(month)),
+        ),
       )
       .all(),
   );
-  const { budget } = monthBudgets(month);
+  const { budget } = monthBudgets(profileId, month);
   const date = asOfDate(month);
-  const active = listAccounts(date).filter((a) => !a.archived && a.openingDate <= date);
+  const active = listAccounts(profileId, date).filter((a) => !a.archived && a.openingDate <= date);
   return {
     month,
     ...summary,
@@ -372,7 +395,7 @@ export function moneyStrip(month: IsoMonth = currentMonth()): MoneyStrip {
 export type MonthTotals = { month: IsoMonth; income: Paise; spending: Paise };
 
 /** Income and spending for each month from `from` to `to`, zero months included. Transfers are left out. */
-export function monthlyTotals(from: IsoMonth, to: IsoMonth): MonthTotals[] {
+export function monthlyTotals(profileId: number, from: IsoMonth, to: IsoMonth): MonthTotals[] {
   const month = sql<string>`substr(${transactions.date}, 1, 7)`;
   const found = new Map(
     db
@@ -383,7 +406,11 @@ export function monthlyTotals(from: IsoMonth, to: IsoMonth): MonthTotals[] {
       })
       .from(transactions)
       .where(
-        and(gte(transactions.date, startOfMonth(from)), lte(transactions.date, endOfMonth(to))),
+        and(
+          eq(transactions.profileId, profileId),
+          gte(transactions.date, startOfMonth(from)),
+          lte(transactions.date, endOfMonth(to)),
+        ),
       )
       .groupBy(month)
       .all()
@@ -396,7 +423,7 @@ export function monthlyTotals(from: IsoMonth, to: IsoMonth): MonthTotals[] {
 }
 
 /** Spending on each day of a month, index 0 for the 1st. Transfers are left out. */
-export function dailySpending(month: IsoMonth): Paise[] {
+export function dailySpending(profileId: number, month: IsoMonth): Paise[] {
   const day = sql<string>`substr(${transactions.date}, 9, 2)`;
   const days = Array<Paise>(daysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).fill(0);
   const rows = db
@@ -404,6 +431,7 @@ export function dailySpending(month: IsoMonth): Paise[] {
     .from(transactions)
     .where(
       and(
+        eq(transactions.profileId, profileId),
         eq(transactions.type, 'expense'),
         gte(transactions.date, startOfMonth(month)),
         lte(transactions.date, endOfMonth(month)),
@@ -418,11 +446,15 @@ export function dailySpending(month: IsoMonth): Paise[] {
 export type SpendShare = { key: string; name: string; value: Paise; color: string | null };
 
 /** A month's spending by category (with its colour) and by the account it was paid from. Largest first. */
-export function spendingBreakdown(month: IsoMonth): {
+export function spendingBreakdown(
+  profileId: number,
+  month: IsoMonth,
+): {
   byCategory: SpendShare[];
   byAccount: SpendShare[];
 } {
   const inMonth = and(
+    eq(transactions.profileId, profileId),
     eq(transactions.type, 'expense'),
     gte(transactions.date, startOfMonth(month)),
     lte(transactions.date, endOfMonth(month)),

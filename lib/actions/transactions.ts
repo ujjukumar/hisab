@@ -1,10 +1,13 @@
 'use server';
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { AuthError, requireProfileAccess } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
+import type { Db } from '@/lib/db/connect';
 import {
   accounts,
+  assets,
   categories,
   investmentTransactions,
   transactions,
@@ -29,10 +32,18 @@ function revalidate() {
   revalidatePath('/');
 }
 
-/** Checks Zod can't make: the category and accounts exist and fit the type. */
-function checkReferences(t: TransactionInput): ActionResult | null {
+/** Checks Zod can't make: the category and accounts exist in `profileId` and fit the type. */
+function checkReferences(
+  conn: Pick<Db, 'select'>,
+  profileId: number,
+  t: Pick<TransactionInput, 'type' | 'categoryId' | 'accountId' | 'toAccountId'>,
+): ActionResult | null {
   if (t.categoryId) {
-    const category = db.select().from(categories).where(eq(categories.id, t.categoryId)).get();
+    const category = conn
+      .select()
+      .from(categories)
+      .where(and(eq(categories.id, t.categoryId), eq(categories.profileId, profileId)))
+      .get();
     if (!category) return failed('That category no longer exists. Choose another.', 'categoryId');
     if (category.kind !== t.type) {
       return failed(
@@ -43,7 +54,14 @@ function checkReferences(t: TransactionInput): ActionResult | null {
   }
   for (const field of ['accountId', 'toAccountId'] as const) {
     const id = t[field];
-    if (id && !db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, id)).get()) {
+    if (
+      id &&
+      !conn
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.id, id), eq(accounts.profileId, profileId)))
+        .get()
+    ) {
       return failed('That account no longer exists. Choose another.', field);
     }
   }
@@ -55,6 +73,14 @@ export async function saveTransaction(
   id: number | null,
   formData: FormData,
 ): Promise<ActionResult> {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+
   const parsed = transactionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const t = parsed.data;
@@ -62,22 +88,26 @@ export async function saveTransaction(
   if (existingId && !existingId.success) return failed('That transaction no longer exists.');
 
   const result = db.transaction((tx): ActionResult => {
-    const problem = checkReferences(t);
+    const problem = checkReferences(tx, profileId, t);
     if (problem) return problem;
     if (!existingId) {
-      const row = tx.insert(transactions).values(t).returning({ id: transactions.id }).get();
+      const row = tx
+        .insert(transactions)
+        .values({ ...t, profileId })
+        .returning({ id: transactions.id })
+        .get();
       return { ok: true, id: row.id };
     }
     const current = tx
       .select()
       .from(transactions)
-      .where(eq(transactions.id, existingId.data))
+      .where(and(eq(transactions.id, existingId.data), eq(transactions.profileId, profileId)))
       .get();
     if (!current) return failed('That transaction no longer exists.');
     if (current.investmentTxnId) return failed(LINKED);
     tx.update(transactions)
       .set({ ...t, updatedAt: new Date().toISOString() })
-      .where(eq(transactions.id, current.id))
+      .where(and(eq(transactions.id, current.id), eq(transactions.profileId, profileId)))
       .run();
     return { ok: true, id: current.id };
   });
@@ -90,11 +120,23 @@ export async function saveTransaction(
 
 /** Delete right away and hand back a token for Undo. A linked row takes its investment transaction with it. */
 export async function deleteTransaction(id: number): Promise<ActionResult> {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+
   const parsedId = idSchema.safeParse(id);
   if (!parsedId.success) return failed('That transaction no longer exists.');
 
   const result = db.transaction((tx): ActionResult => {
-    const txn = tx.select().from(transactions).where(eq(transactions.id, parsedId.data)).get();
+    const txn = tx
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.id, parsedId.data), eq(transactions.profileId, profileId)))
+      .get();
     if (!txn) return failed('That transaction was already deleted.');
     let investment: InvestmentTransaction | null = null;
     if (txn.investmentTxnId) {
@@ -102,26 +144,49 @@ export async function deleteTransaction(id: number): Promise<ActionResult> {
         tx
           .select()
           .from(investmentTransactions)
-          .where(eq(investmentTransactions.id, txn.investmentTxnId))
+          .where(
+            and(
+              eq(investmentTransactions.id, txn.investmentTxnId),
+              eq(investmentTransactions.profileId, profileId),
+            ),
+          )
           .get() ?? null;
-      const problem = investment && unitsProblem(investment.assetId, { remove: investment.id });
+      const problem =
+        investment && unitsProblem(profileId, investment.assetId, { remove: investment.id });
       if (problem) return failed(problem.message);
       // Deleting the investment side cascades to this row.
       tx.delete(investmentTransactions)
-        .where(eq(investmentTransactions.id, txn.investmentTxnId))
+        .where(
+          and(
+            eq(investmentTransactions.id, txn.investmentTxnId),
+            eq(investmentTransactions.profileId, profileId),
+          ),
+        )
         .run();
     }
-    tx.delete(transactions).where(eq(transactions.id, txn.id)).run();
+    tx.delete(transactions)
+      .where(and(eq(transactions.id, txn.id), eq(transactions.profileId, profileId)))
+      .run();
     // Put it back exactly as it was, same id included.
     const undo = keepForUndo(() =>
       db.transaction((tx2) => {
-        if (investment && unitsProblem(investment.assetId, { add: investment })) {
-          throw new Error('oversell');
+        const refProblem = checkReferences(tx2, txn.profileId, txn);
+        if (refProblem) throw new Error('missing-reference');
+        if (investment) {
+          const ownedAsset = tx2
+            .select({ id: assets.id })
+            .from(assets)
+            .where(and(eq(assets.id, investment.assetId), eq(assets.profileId, txn.profileId)))
+            .get();
+          if (!ownedAsset) throw new Error('missing-asset');
+          if (unitsProblem(txn.profileId, investment.assetId, { add: investment })) {
+            throw new Error('oversell');
+          }
+          tx2.insert(investmentTransactions).values(investment).run();
         }
-        if (investment) tx2.insert(investmentTransactions).values(investment).run();
         tx2.insert(transactions).values(txn).run();
       }),
-    );
+    profileId);
     return { ok: true, id: txn.id, undo };
   });
 
@@ -130,7 +195,15 @@ export async function deleteTransaction(id: number): Promise<ActionResult> {
 }
 
 export async function undoDelete(token: string): Promise<ActionResult> {
-  const restore = takeUndo(token);
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+
+  const restore = takeUndo(token, profileId);
   if (!restore) return failed('Too late to undo that delete.');
   try {
     restore();

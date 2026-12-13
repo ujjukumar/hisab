@@ -5,18 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { AuthError, requireAdmin, requireProfileAccess } from '@/lib/auth/session';
 import { db, sqlite } from '@/lib/db/client';
 import {
   BackupError,
   backupTo,
   backupsFolder,
-  ensureDefaults,
   prepareBackup,
   restoreFrom,
-  wipeAll,
+  wipeFinancialData,
 } from '@/lib/db/connect';
-import { settings } from '@/lib/db/schema';
-import { withTransaction } from '@/lib/db/transaction';
+import { profileSettings } from '@/lib/db/schema';
 import { COMPOUNDING } from '@/lib/domain/assets';
 import { clearUndo } from '@/lib/undo';
 import { failed, invalid, type ActionResult } from '@/lib/validation/money';
@@ -35,6 +34,12 @@ const restoreSchema = z.object({
  * current data to data/backups, then swap every row in one transaction.
  */
 export async function restoreBackup(formData: FormData): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
   const parsed = restoreSchema.safeParse({ file: formData.get('file') });
   if (!parsed.success) return invalid(parsed.error);
 
@@ -60,16 +65,22 @@ const startFreshSchema = z.object({
   confirm: z.literal('DELETE', { error: 'Type DELETE to confirm.' }),
 });
 
-/** Remove sample data and start fresh: back up, wipe every table, recreate the default categories. */
+/**
+ * Remove sample data and start fresh: back up, wipe financial tables while preserving
+ * users, sessions, profiles, and memberships, and recreate default categories/settings.
+ */
 export async function startFresh(input: { confirm: string }): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
   const parsed = startFreshSchema.safeParse({ confirm: input.confirm.trim() });
   if (!parsed.success) return invalid(parsed.error);
 
   backupTo(sqlite, backupsFolder(), '-pre-reset');
-  withTransaction(sqlite, () => {
-    wipeAll(sqlite);
-    ensureDefaults(sqlite);
-  });
+  wipeFinancialData(sqlite);
   clearUndo();
   revalidatePath('/', 'layout');
   return { ok: true };
@@ -85,6 +96,13 @@ const preferencesSchema = z.object({
 });
 
 export async function savePreferences(formData: FormData): Promise<ActionResult> {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
   const parsed = preferencesSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const values = {
@@ -94,10 +112,10 @@ export async function savePreferences(formData: FormData): Promise<ActionResult>
 
   db.transaction((tx) => {
     for (const [key, value] of Object.entries(values)) {
-      tx.insert(settings)
-        .values({ key, value })
+      tx.insert(profileSettings)
+        .values({ profileId, key, value })
         .onConflictDoUpdate({
-          target: settings.key,
+          target: [profileSettings.profileId, profileSettings.key],
           set: { value, updatedAt: new Date().toISOString() },
         })
         .run();

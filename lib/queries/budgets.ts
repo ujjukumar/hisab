@@ -34,7 +34,7 @@ export type MonthBudgets = {
  * Every budget figure for a month. The Budgets tab, the Money strip and the
  * Dashboard's budget card all read this, so they always agree.
  */
-export function monthBudgets(month: IsoMonth): MonthBudgets {
+export function monthBudgets(profileId: number, month: IsoMonth): MonthBudgets {
   const cats = db
     .select({
       id: categories.id,
@@ -43,7 +43,7 @@ export function monthBudgets(month: IsoMonth): MonthBudgets {
       archived: categories.archived,
     })
     .from(categories)
-    .where(eq(categories.kind, 'expense'))
+    .where(and(eq(categories.profileId, profileId), eq(categories.kind, 'expense')))
     .orderBy(asc(categories.sortOrder), asc(categories.name))
     .all();
   const spending = new Set(cats.map((c) => c.id));
@@ -54,6 +54,7 @@ export function monthBudgets(month: IsoMonth): MonthBudgets {
     .from(transactions)
     .where(
       and(
+        eq(transactions.profileId, profileId),
         eq(transactions.type, 'expense'),
         gte(transactions.date, startOfMonth(month)),
         lte(transactions.date, endOfMonth(month)),
@@ -71,6 +72,7 @@ export function monthBudgets(month: IsoMonth): MonthBudgets {
       amount: budgets.amount,
     })
     .from(budgets)
+    .where(eq(budgets.profileId, profileId))
     .all()
     .filter((b) => spending.has(b.categoryId));
   const { lines, ...totals } = budgetTotals(budgetsForMonth(all, month), spent);
