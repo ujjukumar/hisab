@@ -14,6 +14,7 @@
     "seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed.ts",
     "reset": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/reset.ts",
     "backup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backup.ts",
+    "auth:reset-password": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/auth.ts reset-password",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

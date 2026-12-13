@@ -19,24 +19,108 @@ const stamps = {
   updatedAt: text('updated_at').notNull().default(now),
 };
 
-export const accounts = sqliteTable('accounts', {
+export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  name: text('name').notNull().unique(),
-  type: text('type', { enum: ['bank', 'card', 'cash', 'wallet', 'other'] }).notNull(),
-  openingBalance: integer('opening_balance').notNull().default(0),
-  openingDate: text('opening_date').notNull(),
-  note: text('note'),
-  /** Day of the month a card's bill is due (1–31); cards only. */
-  dueDay: integer('due_day'),
-  archived: integer('archived').notNull().default(0),
-  sortOrder: integer('sort_order').notNull().default(0),
+  username: text('username').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role', { enum: ['admin', 'member'] }).notNull().default('member'),
+  isActive: integer('is_active').notNull().default(1),
   ...stamps,
 });
+
+export const profiles = sqliteTable('profiles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  avatarColor: text('avatar_color').notNull(),
+  isDefault: integer('is_default').notNull().default(0),
+  archived: integer('archived').notNull().default(0),
+  ...stamps,
+});
+
+export const profileMembers = sqliteTable(
+  'profile_members',
+  {
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['owner', 'editor', 'viewer'] }).notNull(),
+    ...stamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.profileId, t.userId] }),
+    index('profile_members_user').on(t.userId),
+  ],
+);
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    activeProfileId: integer('active_profile_id').references(() => profiles.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: text('expires_at').notNull(),
+    lastSeenAt: text('last_seen_at').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (t) => [
+    index('sessions_user').on(t.userId),
+    index('sessions_expires').on(t.expiresAt),
+  ],
+);
+
+export const profileSettings = sqliteTable(
+  'profile_settings',
+  {
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: text('value'),
+    ...stamps,
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.key] })],
+);
+
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['bank', 'card', 'cash', 'wallet', 'other'] }).notNull(),
+    openingBalance: integer('opening_balance').notNull().default(0),
+    openingDate: text('opening_date').notNull(),
+    note: text('note'),
+    /** Day of the month a card's bill is due (1–31); cards only. */
+    dueDay: integer('due_day'),
+    archived: integer('archived').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...stamps,
+  },
+  (t) => [
+    unique('accounts_profile_name').on(t.profileId, t.name),
+    index('accounts_profile').on(t.profileId),
+  ],
+);
 
 export const categories = sqliteTable(
   'categories',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
     name: text('name').notNull(),
     kind: text('kind', { enum: ['income', 'expense'] }).notNull(),
     color: text('color').notNull(),
@@ -44,13 +128,19 @@ export const categories = sqliteTable(
     sortOrder: integer('sort_order').notNull().default(0),
     ...stamps,
   },
-  (t) => [unique('categories_name_kind').on(t.name, t.kind)],
+  (t) => [
+    unique('categories_profile_name_kind').on(t.profileId, t.name, t.kind),
+    index('categories_profile').on(t.profileId),
+  ],
 );
 
 export const investmentTransactions = sqliteTable(
   'investment_transactions',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
     assetId: integer('asset_id')
       .notNull()
       .references((): typeof assets.id => assets.id),
@@ -81,13 +171,19 @@ export const investmentTransactions = sqliteTable(
     note: text('note'),
     ...stamps,
   },
-  (t) => [index('investment_transactions_asset_date').on(t.assetId, t.date)],
+  (t) => [
+    index('investment_transactions_asset_date').on(t.assetId, t.date),
+    index('investment_transactions_profile_date').on(t.profileId, t.date),
+  ],
 );
 
 export const transactions = sqliteTable(
   'transactions',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
     date: text('date').notNull(),
     type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
     amount: integer('amount').notNull(),
@@ -103,6 +199,7 @@ export const transactions = sqliteTable(
   },
   (t) => [
     index('transactions_date').on(t.date),
+    index('transactions_profile_date').on(t.profileId, t.date),
     index('transactions_account_date').on(t.accountId, t.date),
     index('transactions_to_account_date').on(t.toAccountId, t.date),
     index('transactions_category_date').on(t.categoryId, t.date),
@@ -130,6 +227,9 @@ export const budgets = sqliteTable(
   'budgets',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
     categoryId: integer('category_id')
       .notNull()
       .references(() => categories.id),
@@ -137,41 +237,51 @@ export const budgets = sqliteTable(
     amount: integer('amount').notNull(),
     ...stamps,
   },
-  (t) => [unique('budgets_category_month').on(t.categoryId, t.startMonth)],
+  (t) => [
+    unique('budgets_category_month').on(t.categoryId, t.startMonth),
+    index('budgets_profile_month').on(t.profileId, t.startMonth),
+  ],
 );
 
-export const assets = sqliteTable('assets', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  name: text('name').notNull(),
-  type: text('type', {
-    enum: [
-      'mutual_fund',
-      'stock',
-      'etf',
-      'gold',
-      'fixed_deposit',
-      'ppf',
-      'epf',
-      'nps',
-      'bond',
-      'other',
-    ],
-  }).notNull(),
-  assetClass: text('asset_class', { enum: ['equity', 'debt', 'gold', 'other'] }).notNull(),
-  valuation: text('valuation', { enum: ['units', 'manual', 'fd'] }).notNull(),
-  symbol: text('symbol'),
-  navStartDate: text('nav_start_date'),
-  accountRef: text('account_ref'),
-  interestRate: text('interest_rate'),
-  compounding: text('compounding', {
-    enum: ['quarterly', 'monthly', 'half_yearly', 'yearly', 'simple'],
-  }),
-  startDate: text('start_date'),
-  maturityDate: text('maturity_date'),
-  note: text('note'),
-  archived: integer('archived').notNull().default(0),
-  ...stamps,
-});
+export const assets = sqliteTable(
+  'assets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    name: text('name').notNull(),
+    type: text('type', {
+      enum: [
+        'mutual_fund',
+        'stock',
+        'etf',
+        'gold',
+        'fixed_deposit',
+        'ppf',
+        'epf',
+        'nps',
+        'bond',
+        'other',
+      ],
+    }).notNull(),
+    assetClass: text('asset_class', { enum: ['equity', 'debt', 'gold', 'other'] }).notNull(),
+    valuation: text('valuation', { enum: ['units', 'manual', 'fd'] }).notNull(),
+    symbol: text('symbol'),
+    navStartDate: text('nav_start_date'),
+    accountRef: text('account_ref'),
+    interestRate: text('interest_rate'),
+    compounding: text('compounding', {
+      enum: ['quarterly', 'monthly', 'half_yearly', 'yearly', 'simple'],
+    }),
+    startDate: text('start_date'),
+    maturityDate: text('maturity_date'),
+    note: text('note'),
+    archived: integer('archived').notNull().default(0),
+    ...stamps,
+  },
+  (t) => [index('assets_profile').on(t.profileId)],
+);
 
 export const prices = sqliteTable(
   'prices',
@@ -228,6 +338,11 @@ export const settings = sqliteTable('settings', {
   ...stamps,
 });
 
+export type User = typeof users.$inferSelect;
+export type Profile = typeof profiles.$inferSelect;
+export type ProfileMember = typeof profileMembers.$inferSelect;
+export type Session = typeof sessions.$inferSelect;
+export type ProfileSetting = typeof profileSettings.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
@@ -237,6 +352,8 @@ export type InvestmentTransaction = typeof investmentTransactions.$inferSelect;
 export type Price = typeof prices.$inferSelect;
 export type Valuation = typeof valuations.$inferSelect;
 
+export type UserRole = User['role'];
+export type ProfileRole = ProfileMember['role'];
 export type AccountType = Account['type'];
 export type AssetType = Asset['type'];
 export type InvestmentAction = InvestmentTransaction['action'];

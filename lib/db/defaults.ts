@@ -22,11 +22,20 @@ export const DEFAULT_CATEGORIES: { name: string; kind: 'income' | 'expense'; col
   { name: 'Other income', kind: 'income', color: 'c8' },
 ];
 
+export const DEFAULT_PROFILE_ID = 1;
+export const DEFAULT_PROFILE_NAME = 'Primary';
+export const DEFAULT_PROFILE_COLOR = 'c1';
+
+/** Global application settings stored in `settings`. */
 export const DEFAULT_SETTINGS: { key: string; value: string }[] = [
-  { key: 'financial_year_start_month', value: '4' },
-  { key: 'default_fd_compounding', value: '"quarterly"' },
   { key: 'sample_data', value: 'false' },
   { key: 'auto_prices', value: 'true' },
+];
+
+/** Per-profile ledger preferences stored in `profile_settings`. */
+export const DEFAULT_PROFILE_SETTINGS: { key: string; value: string }[] = [
+  { key: 'financial_year_start_month', value: '4' },
+  { key: 'default_fd_compounding', value: '"quarterly"' },
 ];
 
 /** Overview sub-tabs and table order. Only groups with holdings are shown. */

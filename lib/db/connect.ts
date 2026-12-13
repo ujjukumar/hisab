@@ -5,8 +5,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 // Explicit .ts extensions: the scripts in scripts/ import this file under plain Node ESM.
-import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from './defaults.ts';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_PROFILE_COLOR,
+  DEFAULT_PROFILE_ID,
+  DEFAULT_PROFILE_NAME,
+  DEFAULT_PROFILE_SETTINGS,
+  DEFAULT_SETTINGS,
+} from './defaults.ts';
 import { withTransaction } from './transaction.ts';
+
+export { DEFAULT_PROFILE_ID } from './defaults.ts';
 
 /**
  * The connection itself. `lib/db/client.ts` is the server-only wrapper the app uses;
@@ -128,6 +137,36 @@ export function hasPendingMigrations(sqlite: DatabaseSync): boolean {
 
 /** Every app table, children before parents, so deleting in this order respects foreign keys. */
 export const TABLES = [
+  'sessions',
+  'profile_members',
+  'profile_settings',
+  'transactions',
+  'investment_transactions',
+  'prices',
+  'benchmark_prices',
+  'valuations',
+  'budgets',
+  'benchmarks',
+  'assets',
+  'categories',
+  'accounts',
+  'profiles',
+  'users',
+  'settings',
+] as const;
+const OPTIONAL_LEGACY_TABLES = new Set<string>([
+  'benchmark_prices',
+  'benchmarks',
+  'users',
+  'sessions',
+  'profiles',
+  'profile_members',
+  'profile_settings',
+]);
+const REQUIRED_BACKUP_TABLES = TABLES.filter((table) => !OPTIONAL_LEGACY_TABLES.has(table));
+
+const FINANCIAL_TABLES = [
+  'profile_settings',
   'transactions',
   'investment_transactions',
   'prices',
@@ -140,9 +179,6 @@ export const TABLES = [
   'accounts',
   'settings',
 ] as const;
-const REQUIRED_BACKUP_TABLES = TABLES.filter(
-  (table) => !(['benchmark_prices', 'benchmarks'] as readonly string[]).includes(table),
-);
 
 /** Delete every row and restart the ids. Call `ensureDefaults` afterwards. */
 export function wipeAll(sqlite: DatabaseSync): void {
@@ -152,11 +188,44 @@ export function wipeAll(sqlite: DatabaseSync): void {
   });
 }
 
+/**
+ * Clear all financial data and settings while preserving users, sessions, profiles,
+ * and profile memberships, then re-seed default categories and settings for every profile.
+ */
+export function wipeFinancialData(sqlite: DatabaseSync): void {
+  withTransaction(sqlite, () => {
+    for (const table of FINANCIAL_TABLES) sqlite.prepare(`DELETE FROM ${table}`).run();
+    ensureDefaults(sqlite);
+    const existingProfiles = sqlite.prepare('SELECT id FROM profiles ORDER BY id').all() as {
+      id: number;
+    }[];
+    for (const profile of existingProfiles) {
+      seedProfileDefaults(sqlite, profile.id);
+    }
+  });
+}
+
 /** A backup that can't be restored. The message is shown to the owner as is. */
 export class BackupError extends Error {}
 
 const NOT_A_BACKUP =
   "That file isn't a Hisaab backup. Choose a .db file from the data/backups folder.";
+
+/**
+ * Run pending migrations with foreign_keys OFF (SQLite ignores PRAGMA foreign_keys = OFF
+ * inside Drizzle's migration transaction), then re-enable and verify foreign_key_check.
+ */
+function runMigrations(sqlite: DatabaseSync, db: Db): void {
+  sqlite.exec('PRAGMA foreign_keys = OFF');
+  try {
+    migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  } finally {
+    sqlite.exec('PRAGMA foreign_keys = ON');
+  }
+  if (sqlite.prepare('PRAGMA foreign_key_check').all().length > 0) {
+    throw new Error('Database foreign key check failed after migration.');
+  }
+}
 
 /**
  * Check that a file is a readable Hisaab backup and bring it up to this version's tables.
@@ -188,9 +257,8 @@ export function prepareBackup(file: string): void {
     }
     const state = migrationState(backup);
     if (state.needsMigration) {
-      migrate(drizzle({ client: backup }), { migrationsFolder: MIGRATIONS_FOLDER });
-    }
-    if (backup.prepare('PRAGMA foreign_key_check').all().length > 0) {
+      runMigrations(backup, drizzle({ client: backup }));
+    } else if (backup.prepare('PRAGMA foreign_key_check').all().length > 0) {
       throw new BackupError('That backup is damaged, so nothing was changed. Try an older one.');
     }
   } catch (error) {
@@ -210,6 +278,8 @@ export function restoreFrom(sqlite: DatabaseSync, file: string): void {
       sqlite.exec('PRAGMA defer_foreign_keys = ON');
       for (const table of TABLES) sqlite.prepare(`DELETE FROM main.${table}`).run();
       for (const table of [...TABLES].reverse()) {
+        // Never resurrect stale or stolen sessions from a backup file.
+        if (table === 'sessions') continue;
         sqlite.prepare(`INSERT INTO main.${table} SELECT * FROM backup.${table}`).run();
       }
       sqlite.prepare('DELETE FROM main.sqlite_sequence').run();
@@ -241,7 +311,7 @@ export function openDatabase(options: { migrate?: boolean } = {}): Connection {
       const state = migrationState(sqlite);
       if (state.needsMigration) {
         if (state.hasApplied) backupTo(sqlite, backupsFolder(), '-pre-migrate');
-        migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+        runMigrations(sqlite, db);
       }
       ensureDefaults(sqlite);
     }
@@ -252,16 +322,47 @@ export function openDatabase(options: { migrate?: boolean } = {}): Connection {
   }
 }
 
-/** Default categories and settings. Safe to call on every start; it only fills gaps. */
-export function ensureDefaults(sqlite: DatabaseSync): void {
+/** Seed default categories (only when empty) and default settings for a single profile. */
+export function seedProfileDefaults(sqlite: DatabaseSync, profileId: number): void {
   const insertCategory = sqlite.prepare(
-    `INSERT OR IGNORE INTO categories (name, kind, color, sort_order) VALUES (?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO categories (profile_id, name, kind, color, sort_order) VALUES (?, ?, ?, ?, ?)`,
   );
+  const insertProfileSetting = sqlite.prepare(
+    `INSERT OR IGNORE INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?)`,
+  );
+  withTransaction(sqlite, () => {
+    const categoryCount = (
+      sqlite.prepare('SELECT count(*) AS n FROM categories WHERE profile_id = ?').get(profileId) as {
+        n: number;
+      }
+    ).n;
+    if (categoryCount === 0) {
+      DEFAULT_CATEGORIES.forEach((c, i) => insertCategory.run(profileId, c.name, c.kind, c.color, i));
+    }
+    for (const s of DEFAULT_PROFILE_SETTINGS) insertProfileSetting.run(profileId, s.key, s.value);
+  });
+}
+
+/** Default profile, categories and settings. Safe to call on every start; it only fills gaps. */
+export function ensureDefaults(sqlite: DatabaseSync): void {
   const insertSetting = sqlite.prepare(
     `INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`,
   );
   withTransaction(sqlite, () => {
-    DEFAULT_CATEGORIES.forEach((c, i) => insertCategory.run(c.name, c.kind, c.color, i));
+    const profileCount = (sqlite.prepare('SELECT count(*) AS n FROM profiles').get() as { n: number }).n;
+    if (profileCount === 0) {
+      sqlite
+        .prepare(
+          `INSERT INTO profiles (id, name, avatar_color, is_default) VALUES (?, ?, ?, 1)`,
+        )
+        .run(DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME, DEFAULT_PROFILE_COLOR);
+      seedProfileDefaults(sqlite, DEFAULT_PROFILE_ID);
+    } else {
+      const hasDefault = sqlite
+        .prepare('SELECT 1 FROM profiles WHERE id = ?')
+        .get(DEFAULT_PROFILE_ID);
+      if (hasDefault) seedProfileDefaults(sqlite, DEFAULT_PROFILE_ID);
+    }
     for (const s of DEFAULT_SETTINGS) insertSetting.run(s.key, s.value);
   });
 }
