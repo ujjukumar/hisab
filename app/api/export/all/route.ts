@@ -1,3 +1,4 @@
+import { apiAuthErrorResponse, requireProfileAccess } from '@/lib/auth/session';
 import { today } from '@/lib/domain/dates';
 import { exportTables } from '@/lib/queries/settings';
 import { zip } from '@/lib/zip';
@@ -13,9 +14,15 @@ To move your data to another copy of Hisaab, use a backup (.db) instead: Setting
 `;
 
 /** Export everything as CSV: every table in one zip. */
-export function GET() {
+export async function GET() {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: false })).activeProfile.id;
+  } catch (error) {
+    return apiAuthErrorResponse(error);
+  }
   const date = today();
-  const archive = zip([{ name: 'README.txt', text: README }, ...exportTables()]);
+  const archive = zip([{ name: 'README.txt', text: README }, ...exportTables(profileId)]);
   return new Response(new Uint8Array(archive), {
     headers: {
       'Content-Type': 'application/zip',

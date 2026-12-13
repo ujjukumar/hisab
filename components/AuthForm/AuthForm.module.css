@@ -1,0 +1,108 @@
+/* Hallmark · shape: auth card · theme: Refract · scope: app · /setup, /login, /no-profile */
+.shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg) var(--space-md);
+}
+
+.card {
+  width: min(100%, 440px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--edge-light), var(--shadow-cast);
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  font: 500 var(--text-xl) / 1 var(--display);
+  letter-spacing: var(--tracking-display);
+  color: var(--heading);
+}
+
+.brand i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--primary);
+  display: inline-block;
+}
+
+.title {
+  margin: 0;
+  font: 400 var(--text-2xl) / 1.15 var(--display);
+  letter-spacing: var(--tracking-display);
+  color: var(--heading);
+  text-wrap: balance;
+}
+
+.sub {
+  margin: var(--space-2xs) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.hint {
+  margin: 0 0 var(--space-3xs);
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-2xs);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.meta strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font: 500 var(--text-xs) / 1.2 var(--sans);
+}

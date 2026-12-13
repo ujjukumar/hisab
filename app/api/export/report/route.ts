@@ -1,9 +1,16 @@
+import { apiAuthErrorResponse, requireProfileAccess } from '@/lib/auth/session';
 import { cell, csvResponse, rupees } from '@/lib/csv';
 import { monthTotals, yearReport, type CategoryYear } from '@/lib/queries/reports';
 
 /** The Reports page's category tables (same `year` and `basis`) as one CSV file. Amounts are rupees. */
 export async function GET(request: Request) {
-  const r = await yearReport(Object.fromEntries(new URL(request.url).searchParams));
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: false })).activeProfile.id;
+  } catch (error) {
+    return apiAuthErrorResponse(error);
+  }
+  const r = await yearReport(profileId, Object.fromEntries(new URL(request.url).searchParams));
   const lines = (type: string, rows: CategoryYear[]) => {
     const t = monthTotals(rows, r.months.length);
     return [

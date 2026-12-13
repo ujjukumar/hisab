@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { requirePageSession } from '@/lib/auth/session';
 import { Showcase } from './Showcase';
 import styles from './ui.module.css';
 
@@ -9,8 +10,9 @@ export const metadata: Metadata = { title: 'Building blocks · Hisaab' };
  * A development-only page showing every shared component side by side in both
  * themes, so changes can be checked against DESIGN.md.
  */
-export default function DevUiPage() {
+export default async function DevUiPage() {
   if (process.env.NODE_ENV === 'production') notFound();
+  await requirePageSession();
 
   return (
     <div className={styles.panels}>

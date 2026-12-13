@@ -1,10 +1,17 @@
+import { apiAuthErrorResponse, requireProfileAccess } from '@/lib/auth/session';
 import { cell, csvResponse, rupees } from '@/lib/csv';
 import { listTransactions, parseTxnFilters } from '@/lib/queries/money';
 
 /** The transactions matching the filter bar's URL, as a CSV file. Amounts are signed rupees. */
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: false })).activeProfile.id;
+  } catch (error) {
+    return apiAuthErrorResponse(error);
+  }
   const f = parseTxnFilters(Object.fromEntries(new URL(request.url).searchParams));
-  const { rows } = listTransactions(f, { all: true });
+  const { rows } = listTransactions(profileId, f, { all: true });
   return csvResponse(
     `transactions-${f.from}-to-${f.to}.csv`,
     'date,type,description,note,category,account,to_account,amount',

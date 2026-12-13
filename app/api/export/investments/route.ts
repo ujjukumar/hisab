@@ -1,13 +1,20 @@
+import { apiAuthErrorResponse, requireProfileAccess } from '@/lib/auth/session';
 import { cell, csvResponse, rupees } from '@/lib/csv';
 import { ASSET_TYPE_LABELS, GROUPS } from '@/lib/domain/assets';
 import { today } from '@/lib/domain/dates';
 import { pickHoldings, portfolio } from '@/lib/queries/investments';
 
 /** The Overview's holdings (same `group` and `sold` filters) as a CSV file. Amounts are rupees. */
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: false })).activeProfile.id;
+  } catch (error) {
+    return apiAuthErrorResponse(error);
+  }
   const date = today();
   const { rows, group } = pickHoldings(
-    portfolio(date),
+    portfolio(profileId, date),
     Object.fromEntries(new URL(request.url).searchParams),
   );
   const title = (key: string) => GROUPS.find((g) => g.key === key)?.title ?? key;
