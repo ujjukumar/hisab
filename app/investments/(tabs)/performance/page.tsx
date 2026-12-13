@@ -1,3 +1,5 @@
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { ButtonLink } from '@/components/Button/Button';
 import { Card } from '@/components/Card/Card';
 import { LineChart } from '@/components/charts/LineChart';
@@ -102,9 +104,12 @@ export default async function PerformancePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const canWrite = canWriteProfile(activeProfile.role);
   const params = await searchParams;
-  const yearStart = await financialYearStartMonth();
-  const { asOf, period, from, rows } = periodPerformance(params, yearStart);
+  const yearStart = await financialYearStartMonth(profileId);
+  const { asOf, period, from, rows } = periodPerformance(profileId, params, yearStart);
   const total = periodTotals(rows, asOf);
   // % p.a. needs a year or more; hide the column when no holding has one.
   const annual = total.annual !== null || rows.some((r) => r.annual !== null);
@@ -113,7 +118,7 @@ export default async function PerformancePage({
     SORT_KEYS,
   );
   const cadence = seriesCadence(from, asOf);
-  const shown = linePoints(performanceSeries(portfolioData(), asOf, from), cadence);
+  const shown = linePoints(performanceSeries(portfolioData(profileId), asOf, from), cadence);
   const kept = { asof: asOf, period, ...(period === 'custom' && from ? { from } : {}) };
   const query = new URLSearchParams(kept).toString();
   const sortHref = (key: string, dir: 'asc' | 'desc') => {
@@ -213,7 +218,11 @@ export default async function PerformancePage({
             sortHref={sortHref}
             empty={
               <>
-                <p>No investments in this period. Add one to start tracking its returns.</p>
+                <p>
+                  {canWrite
+                    ? 'No investments in this period. Add one to start tracking its returns.'
+                    : 'No investments in this period.'}
+                </p>
                 <AddInvestmentButton />
               </>
             }

@@ -24,7 +24,13 @@ import { paiseToInput } from '@/lib/domain/money';
 import type { AccountRow } from '@/lib/queries/money';
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_TYPES } from '@/lib/validation/money';
 
-export function AccountsTable({ rows }: { rows: AccountRow[] }) {
+export function AccountsTable({
+  rows,
+  readOnly = false,
+}: {
+  rows: AccountRow[];
+  readOnly?: boolean;
+}) {
   const toast = useToast();
   const searchParams = useSearchParams();
   const [editing, setEditing] = useState<{ row?: AccountRow; key: number } | null>(null);
@@ -114,9 +120,11 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
       <DataTable
         title={`Accounts (${rows.length})`}
         actions={
-          <Button variant="secondary" icon="plus" onClick={() => setEditing({ key: Date.now() })}>
-            Add account
-          </Button>
+          !readOnly && (
+            <Button variant="secondary" icon="plus" onClick={() => setEditing({ key: Date.now() })}>
+              Add account
+            </Button>
+          )
         }
         columns={columns}
         rows={rows}
@@ -126,15 +134,21 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
         empty={
           <>
             <p>
-              Add the bank accounts, cards and cash you spend from. Their balances are worked out
-              from your transactions.
+              {readOnly
+                ? 'No accounts added to this profile yet.'
+                : 'Add the bank accounts, cards and cash you spend from. Their balances are worked out from your transactions.'}
             </p>
-            <Button icon="plus" onClick={() => setEditing({ key: Date.now() })}>
-              Add account
-            </Button>
+            {!readOnly && (
+              <Button icon="plus" onClick={() => setEditing({ key: Date.now() })}>
+                Add account
+              </Button>
+            )}
           </>
         }
-        menu={(a) => (
+        menu={
+          readOnly
+            ? undefined
+            : (a) => (
           <Menu
             label={`Actions for ${a.name}`}
             items={[
@@ -159,7 +173,8 @@ export function AccountsTable({ rows }: { rows: AccountRow[] }) {
                 : []),
             ]}
           />
-        )}
+            )
+        }
         footer={
           <tr>
             <td className="l" colSpan={2}>

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { AccountsGroups, type AccountFilter } from '@/components/AccountsGroups/AccountsGroups';
 import { NeedsYou } from '@/components/AttentionStrip/AttentionStrip';
 import { ButtonLink } from '@/components/Button/Button';
@@ -92,6 +94,9 @@ const TXN_FILTERS = [
 type TxnQuickFilter = (typeof TXN_FILTERS)[number]['value'];
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const readOnly = !canWriteProfile(activeProfile.role);
   const params = paramReader(await searchParams);
   const period: Period =
     PAGE_PERIODS.find((p) => p.value === params.one('period'))?.value ?? DEFAULT_PERIOD;
@@ -116,15 +121,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const month = currentMonth();
   const monthName = monthLabel(month).split(' ')[0]!;
   const lastMonth = addMonths(month, -1);
-  const yearStart = await financialYearStartMonth();
+  const yearStart = await financialYearStartMonth(profileId);
 
-  const s = moneyStrip(month);
-  const allAccounts = listAccounts(asOf);
+  const s = moneyStrip(profileId, month);
+  const allAccounts = listAccounts(profileId, asOf);
   const accounts = allAccounts.filter((a) => !a.archived);
-  const rows = portfolio(asOf);
-  const data = portfolioData();
+  const rows = portfolio(profileId, asOf);
+  const data = portfolioData(profileId);
   const t = totals(rows, asOf);
-  const options = assetOptions();
+  const options = assetOptions(profileId);
   const choices = allAccounts.map(({ id, name, archived }) => ({ id, name, archived }));
 
   /* ---------- get started, for a brand-new app ---------- */
@@ -155,10 +160,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   /* ---------- wealth: how net worth moved over the period ---------- */
   const worthFrom = periodStart(period, asOf, 1)!;
-  const earlierCash = listAccounts(worthFrom)
+  const earlierCash = listAccounts(profileId, worthFrom)
     .filter((account) => !account.archived && account.openingDate <= worthFrom)
     .reduce((sum, account) => sum + account.balance, 0);
-  const earlierInvestments = portfolio(worthFrom).reduce((sum, row) => sum + row.value, 0);
+  const earlierInvestments = portfolio(profileId, worthFrom).reduce((sum, row) => sum + row.value, 0);
   const periodRowsNow = investmentPeriodRows(data, period, asOf, yearStart);
   const market = periodTotals(periodRowsNow, asOf).gain;
   // For one day, investments move on each holding's last two prices, not on calendar dates.
@@ -169,7 +174,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     netWorth - earlierCash - earlierInvestments + (period === '1d' ? market : 0) - calendarInvestmentGain;
 
   const chartFrom = periodStart(period === '1d' ? '1w' : period, asOf, 1);
-  const worthPoints = netWorthSeries(data, allAccounts, allFlows(), asOf, chartFrom).map((point) => ({
+  const worthPoints = netWorthSeries(data, allAccounts, allFlows(profileId), asOf, chartFrom).map((point) => ({
     date: point.date,
     invested: point.accounts,
     worth: point.worth,
@@ -191,7 +196,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const down = moved.filter((r) => r.gain < 0).sort((a, b) => a.gain - b.gain).slice(0, 3).map(moverRow);
 
   /* ---------- needs you ---------- */
-  const b = monthBudgets(month);
+  const b = monthBudgets(profileId, month);
   const lastPrices = await priceUpdate();
   const attention = steps.some((step) => step.done)
     ? attentionItems({
@@ -229,7 +234,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const hasCards = accounts.some((a) => a.type === 'card');
 
   /* ---------- latest transactions ---------- */
-  const latest: Row[] = listTransactions({
+  const latest: Row[] = listTransactions(profileId, {
     ...parseTxnFilters({}),
     type: txnFilter === 'all' ? null : txnFilter,
     from: '1900-01-01',
@@ -256,11 +261,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }));
 
   return (
-    <TransactionDrawerProvider accounts={choices} categories={listCategories()}>
+    <TransactionDrawerProvider accounts={choices} categories={listCategories(profileId)} readOnly={readOnly}>
       <InvestmentDrawerProvider
         options={options}
         accounts={choices}
-        compounding={await defaultCompounding()}
+        compounding={await defaultCompounding(profileId)}
+        readOnly={readOnly}
       >
         <PageHead
           title="Dashboard"
@@ -270,7 +276,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <div className="wrap page-body">
           <div className="grid">
-            {steps.some((step) => !step.done) && (
+            {!readOnly && steps.some((step) => !step.done) && (
               <Card
                 span={12}
                 title="Get started"
@@ -314,6 +320,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               hasRows={rows.length > 0}
               up={up}
               down={down}
+              readOnly={readOnly}
             />
 
             <div className={`s4 ${styles.railStack}`}>
@@ -339,8 +346,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               budget={b.budget}
               closest={closest}
               topDriver={topDriver}
-              thisMonthDaily={dailySpending(month).slice(0, day)}
-              lastMonthDaily={dailySpending(lastMonth)}
+              thisMonthDaily={dailySpending(profileId, month).slice(0, day)}
+              lastMonthDaily={dailySpending(profileId, lastMonth)}
             />
 
             <Card

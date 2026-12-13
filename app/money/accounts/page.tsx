@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { AccountsTable } from '@/components/AccountsTable/AccountsTable';
 import { listAccounts } from '@/lib/queries/money';
 
@@ -7,8 +9,9 @@ export default async function AccountsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
   const showArchived = (await searchParams).archived === '1';
-  const all = listAccounts();
+  const all = listAccounts(activeProfile.id);
   const archived = all.filter((a) => a.archived).length;
 
   return (
@@ -31,7 +34,10 @@ export default async function AccountsPage({
           )}
         </p>
       )}
-      <AccountsTable rows={showArchived ? all : all.filter((a) => !a.archived)} />
+      <AccountsTable
+        rows={showArchived ? all : all.filter((a) => !a.archived)}
+        readOnly={!canWriteProfile(activeProfile.role)}
+      />
       <p className="footnote">
         All amounts in ₹. Current balance is the opening balance plus every transaction since that
         date.

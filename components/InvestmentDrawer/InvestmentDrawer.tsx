@@ -30,16 +30,20 @@ export function InvestmentDrawerProvider({
   options,
   accounts,
   compounding,
+  readOnly = false,
   children,
 }: {
   options: AssetOption[];
   accounts: Choice[];
   /** The Settings default for new fixed deposits. */
   compounding: Compounding;
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const [state, setState] = useState<(DrawerState & { key: number }) | null>(null);
-  const open = (next: DrawerState) => setState({ ...next, key: Date.now() });
+  const open = (next: DrawerState) => {
+    if (!readOnly) setState({ ...next, key: Date.now() });
+  };
   const close = () => setState(null);
 
   const asset = state?.kind === 'asset' ? options.find((o) => o.id === state.id) : undefined;
@@ -56,7 +60,7 @@ export function InvestmentDrawerProvider({
           : ['Add investment transaction', 'Save transaction'];
 
   return (
-    <DrawerContext.Provider value={{ open, options, compounding }}>
+    <DrawerContext.Provider value={{ open, options, compounding, readOnly }}>
       {children}
       <Drawer
         open={state !== null}

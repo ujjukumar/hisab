@@ -1,0 +1,192 @@
+.memberGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-grid);
+}
+
+.memberCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.memberHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.memberIdentity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--on-primary);
+  font: 600 var(--text-xs) / 1 var(--sans);
+}
+
+.avatarSm {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--on-primary);
+  font: 600 var(--text-2xs) / 1 var(--sans);
+}
+
+.memberName {
+  margin: 0;
+  font: 500 var(--text-md) / 1.25 var(--sans);
+  color: var(--heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memberSub {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.sharePill {
+  flex-shrink: 0;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: 500 var(--text-xs) / 1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.memberWorth {
+  font: 400 var(--text-2xl) / 1.15 var(--display);
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.memberSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs) var(--space-md);
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--line);
+}
+
+.splitLabel {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.splitValue {
+  display: block;
+  font: 500 var(--text-sm) / 1.3 var(--sans);
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.memberFoot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding-top: var(--space-xs);
+}
+
+.counts {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.chartSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md) var(--space-xl);
+  margin: var(--space-sm) 0 var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+
+.summaryLabel {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.summaryVal {
+  font: 500 var(--text-md) / 1.3 var(--sans);
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.fyRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.fyRow strong {
+  color: var(--heading);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.profileTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+
+.holdingBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--heading);
+  font: 500 var(--text-sm) / 1.35 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.holdingBtn:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.holdingSub {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 600px) {
+  .memberGrid {
+    grid-template-columns: 1fr;
+  }
+}

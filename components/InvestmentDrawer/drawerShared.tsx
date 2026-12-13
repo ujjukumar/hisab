@@ -29,10 +29,12 @@ export const DrawerContext = createContext<{
   open: (state: DrawerState) => void;
   options: AssetOption[];
   compounding: Compounding;
+  readOnly: boolean;
 }>({
   open: () => {},
   options: [],
   compounding: 'quarterly',
+  readOnly: false,
 });
 
 export function useInvestmentDrawer() {

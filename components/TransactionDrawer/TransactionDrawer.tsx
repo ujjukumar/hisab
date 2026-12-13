@@ -24,7 +24,10 @@ import type { AccountRow, CategoryOption, TxnRow } from '@/lib/queries/money';
 type Mode = 'add' | 'edit' | 'duplicate';
 type Open = (mode: Mode, row?: TxnRow) => void;
 
-const DrawerContext = createContext<Open>(() => {});
+const DrawerContext = createContext<{ open: Open; readOnly: boolean }>({
+  open: () => {},
+  readOnly: false,
+});
 
 const TYPES = [
   { value: 'expense', label: 'Spending' },
@@ -39,19 +42,23 @@ type Choice = Pick<AccountRow, 'id' | 'name' | 'archived'>;
 export function TransactionDrawerProvider({
   accounts,
   categories,
+  readOnly = false,
   children,
 }: {
   accounts: Choice[];
   categories: CategoryOption[];
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const [state, setState] = useState<{ mode: Mode; row?: TxnRow; key: number } | null>(null);
-  const open: Open = (mode, row) => setState({ mode, row, key: Date.now() });
+  const open: Open = (mode, row) => {
+    if (!readOnly) setState({ mode, row, key: Date.now() });
+  };
   // A transaction needs an account, so a brand-new app sends the owner to add one first.
   const needsAccount = state?.mode === 'add' && !accounts.some((a) => !a.archived);
 
   return (
-    <DrawerContext.Provider value={open}>
+    <DrawerContext.Provider value={{ open, readOnly }}>
       {children}
       <Drawer
         open={state !== null}
@@ -98,7 +105,8 @@ export function TransactionDrawerProvider({
 }
 
 export function AddTransactionButton() {
-  const open = useContext(DrawerContext);
+  const { open, readOnly } = useContext(DrawerContext);
+  if (readOnly) return null;
   return (
     <Button icon="plus" hideLabelOnMobile onClick={() => open('add')}>
       Add transaction
@@ -123,7 +131,8 @@ export function PayCardButton({
   amount: number;
   className?: string;
 }) {
-  const open = useContext(DrawerContext);
+  const { open, readOnly } = useContext(DrawerContext);
+  if (readOnly) return null;
   const row: TxnRow = {
     id: 0,
     date: today(),
@@ -337,9 +346,10 @@ function TransactionForm({
 
 /** The ⋮ menu on a transaction row. Linked rows are changed from the investment side. */
 export function TransactionRowMenu({ row }: { row: TxnRow }) {
-  const open = useContext(DrawerContext);
+  const { open, readOnly } = useContext(DrawerContext);
   const toast = useToast();
   const router = useRouter();
+  if (readOnly) return null;
 
   async function remove() {
     const result = await deleteTransaction(row.id);

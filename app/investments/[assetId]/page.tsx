@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { requireProfilePage } from '@/lib/auth/session';
 import { Card } from '@/components/Card/Card';
 import { LineChart } from '@/components/charts/LineChart';
 import { LegendInline, LegendKey } from '@/components/charts/Tip';
@@ -43,19 +44,21 @@ export default async function HoldingPage({
   params: Promise<{ assetId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
   const id = Number((await params).assetId);
   const date = today();
-  const row = Number.isInteger(id) ? portfolio(date).find((r) => r.asset.id === id) : undefined;
-  const option = assetOptions().find((o) => o.id === id);
+  const row = Number.isInteger(id) ? portfolio(profileId, date).find((r) => r.asset.id === id) : undefined;
+  const option = assetOptions(profileId).find((o) => o.id === id);
   if (!row || !option) notFound();
 
-  const yearStart = await financialYearStartMonth();
+  const yearStart = await financialYearStartMonth(profileId);
   const queryParams = await searchParams;
   const selected = typeof queryParams.period === 'string' ? queryParams.period : '';
   const period: Period = PERIODS.some((choice) => choice === selected) ? selected as Period : '1d';
   const from = periodStart(period, date, yearStart);
   const cadence = seriesCadence(from, date);
-  const data = portfolioData();
+  const data = portfolioData(profileId);
   const changes = PERIODS.map((period) => {
     const result = investmentPeriodRows(data, period, date, yearStart)
       .find((r) => r.row.asset.id === id);
@@ -66,7 +69,7 @@ export default async function HoldingPage({
   const group = GROUPS.find((g) => g.key === row.group);
   const units = asset.valuation === 'units';
   const txnFilters = { ...parseInvTxnFilters(queryParams), assetId: id };
-  const { rows } = listInvestmentTxns(txnFilters, { all: true });
+  const { rows } = listInvestmentTxns(profileId, txnFilters, { all: true });
   const transactionSortHref = (key: string, dir: 'asc' | 'desc') => {
     const params = invTxnFilterParams({ ...txnFilters, sort: key as InvTxnSort, dir });
     params.delete('asset');
@@ -74,7 +77,7 @@ export default async function HoldingPage({
     const query = params.toString();
     return query ? `/investments/${id}?${query}` : `/investments/${id}`;
   };
-  const history = linePoints(holdingHistory(id, from), cadence);
+  const history = linePoints(holdingHistory(profileId, id, from), cadence);
   const ref = maskRef(asset.accountRef);
 
   return (

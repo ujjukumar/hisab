@@ -51,7 +51,13 @@ function Used({ spent, budget }: { spent: Paise; budget: Paise }) {
 }
 
 /** The month's budgets with inline editing, then the categories that have none. */
-export function BudgetsTable({ data }: { data: MonthBudgets }) {
+export function BudgetsTable({
+  data,
+  readOnly = false,
+}: {
+  data: MonthBudgets;
+  readOnly?: boolean;
+}) {
   const toast = useToast();
   const searchParams = useSearchParams();
   const [copying, startCopy] = useTransition();
@@ -86,7 +92,12 @@ export function BudgetsTable({ data }: { data: MonthBudgets }) {
       header: 'Budget',
       sortable: true,
       sortValue: (r) => r.budget,
-      cell: (r) => <BudgetInput key={r.budget} category={r} month={month} budget={r.budget} />,
+      cell: (r) =>
+        readOnly ? (
+          <Amount>{formatAmount(r.budget)}</Amount>
+        ) : (
+          <BudgetInput key={r.budget} category={r} month={month} budget={r.budget} />
+        ),
     },
     { key: 'spent', header: 'Spent', sortable: true, sortValue: (r) => r.spent, cell: (r) => <Amount>{formatAmount(r.spent)}</Amount> },
     {
@@ -113,7 +124,15 @@ export function BudgetsTable({ data }: { data: MonthBudgets }) {
       sortValue: (c) => c.spent,
       cell: (c) => <Amount>{formatAmount(c.spent)}</Amount>,
     },
-    { key: 'budget', header: 'Budget', cell: (c) => <SetBudget category={c} month={month} /> },
+    ...(readOnly
+      ? []
+      : [
+          {
+            key: 'budget',
+            header: 'Budget',
+            cell: (c: BudgetCategory) => <SetBudget category={c} month={month} />,
+          } satisfies Column<BudgetCategory>,
+        ]),
   ];
 
   return (
@@ -122,6 +141,7 @@ export function BudgetsTable({ data }: { data: MonthBudgets }) {
         narrow
         title={`Budgets (${data.rows.length})`}
         actions={
+          !readOnly &&
           data.changedThisMonth &&
           data.lastMonthHasBudgets && (
             <Button variant="secondary" onClick={copy} disabled={copying}>
@@ -136,7 +156,13 @@ export function BudgetsTable({ data }: { data: MonthBudgets }) {
         sortHref={(key, dir) => tableSortHref('/money/budgets', searchParams.toString(), key, dir)}
         empty={
           data.without.length > 0 ? (
-            <p>No budgets for {label} yet. Set one for a category below to track its spending.</p>
+            <p>
+              {readOnly
+                ? `No budgets for ${label} yet.`
+                : `No budgets for ${label} yet. Set one for a category below to track its spending.`}
+            </p>
+          ) : readOnly ? (
+            <p>No spending categories yet.</p>
           ) : (
             <p>
               No spending categories yet.{' '}

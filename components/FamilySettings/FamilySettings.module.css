@@ -1,0 +1,244 @@
+/* Hallmark · redesign: full · theme: Refract · scope: app · profiles and family settings */
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.item:first-child {
+  padding-top: var(--space-xs);
+}
+
+.item:last-child {
+  border-bottom: 0;
+  padding-bottom: var(--space-2xs);
+}
+
+.itemMain {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--on-primary);
+  font: 600 var(--text-sm) / 1 var(--sans);
+}
+
+.itemBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.itemHead strong {
+  font: 600 var(--text-md) / 1.3 var(--sans);
+  color: var(--heading);
+}
+
+.itemMeta {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-top: 2px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font: 500 var(--text-2xs) / 1.25 var(--sans);
+}
+
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.archivedDetails {
+  margin-top: var(--space-md);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.archivedDetails summary {
+  cursor: pointer;
+  font: 500 var(--text-sm) / 1.4 var(--sans);
+  color: var(--text-2);
+  list-style-position: inside;
+}
+
+.subSection {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: var(--space-md) var(--space-xl);
+  align-items: start;
+}
+
+.subTitle {
+  margin: 0 0 var(--space-2xs);
+  font: 600 var(--text-md) / 1.3 var(--sans);
+  color: var(--heading);
+}
+
+.subText {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--text-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.form > button {
+  align-self: flex-start;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.swatchLabel {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.swatchLabel input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swatchDot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+.swatchLabel input:checked + .swatchDot {
+  border-color: var(--heading);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+}
+
+.swatchLabel input:focus-visible + .swatchDot {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.checkRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.matrix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+}
+
+.matrixTitle {
+  font: 500 var(--text-xs) / 1.3 var(--sans);
+  color: var(--text-3);
+}
+
+.matrixRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.matrixRow span {
+  font-size: var(--text-sm);
+  color: var(--heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.matrixRow select {
+  min-block-size: 32px;
+  padding: 4px var(--space-xs);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 var(--text-xs) / 1.2 var(--sans);
+}
+
+.drawerDivider {
+  margin: var(--space-md) 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.drawerFoot {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+@media (max-width: 720px) {
+  .subSection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

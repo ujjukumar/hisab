@@ -33,6 +33,7 @@ export function HoldingsTables({
   sort,
   options,
   query,
+  readOnly = false,
 }: {
   shown: Group[];
   rows: HoldingRow[];
@@ -44,6 +45,7 @@ export function HoldingsTables({
   sort?: TableSort;
   options: Map<number, AssetOption>;
   query: (next: { group?: string | null; sold?: boolean; sort?: string; dir?: 'asc' | 'desc' }) => string;
+  readOnly?: boolean;
 }) {
   if (shown.length === 0) {
     return (
@@ -57,17 +59,20 @@ export function HoldingsTables({
         empty={
           <>
             <p>
-              No investments yet. Add a fund, stock, deposit or anything else you hold to see what
-              it&apos;s worth.
+              No investments yet.
+              {!readOnly &&
+                " Add a fund, stock, deposit or anything else you hold to see what it's worth."}
             </p>
             <AddInvestmentButton />
-            <p>
-              Or{' '}
-              <Link className="linkish" href="/investments/import">
-                import your Value Research transaction history
-              </Link>
-              .
-            </p>
+            {!readOnly && (
+              <p>
+                Or{' '}
+                <Link className="linkish" href="/investments/import">
+                  import your Value Research transaction history
+                </Link>
+                .
+              </p>
+            )}
           </>
         }
       />

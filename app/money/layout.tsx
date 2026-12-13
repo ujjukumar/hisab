@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { PageHead } from '@/components/PageHead/PageHead';
 import { Tabs } from '@/components/Tabs/Tabs';
 import {
@@ -13,13 +15,19 @@ import { spentAndSaved } from './stats';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export default function MoneyLayout({ children }: { children: ReactNode }) {
-  const s = moneyStrip();
+export default async function MoneyLayout({ children }: { children: ReactNode }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const s = moneyStrip(profileId);
   const month = monthLabel(s.month).split(' ')[0];
-  const accounts = listAccounts().map(({ id, name, archived }) => ({ id, name, archived }));
+  const accounts = listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }));
 
   return (
-    <TransactionDrawerProvider accounts={accounts} categories={listCategories()}>
+    <TransactionDrawerProvider
+      accounts={accounts}
+      categories={listCategories(profileId)}
+      readOnly={!canWriteProfile(activeProfile.role)}
+    >
       <PageHead
         title="Money"
         actions={<AddTransactionButton />}

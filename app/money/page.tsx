@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import styles from './page.module.css';
 import { ButtonLink } from '@/components/Button/Button';
 import {
@@ -111,8 +113,11 @@ export default async function TransactionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const canWrite = canWriteProfile(activeProfile.role);
   const f = parseTxnFilters(await searchParams);
-  const { rows, count, income, spending } = listTransactions(f);
+  const { rows, count, income, spending } = listTransactions(profileId, f);
   const month = wholeMonth(f.from, f.to);
   const title = month ? monthLabel(month) : `${formatDate(f.from)} to ${formatDate(f.to)}`;
   const defaults = { from: startOfMonth(currentMonth()), to: endOfMonth(currentMonth()) };
@@ -134,8 +139,8 @@ export default async function TransactionsPage({
           q: f.q,
         }}
         defaults={defaults}
-        accounts={listAccounts().map(({ id, name, archived }) => ({ id, name, archived }))}
-        categories={listCategories()}
+        accounts={listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }))}
+        categories={listCategories(profileId)}
       />
 
       <div className={styles.txStack}>
@@ -171,7 +176,9 @@ export default async function TransactionsPage({
           ) : (
             <>
               <p>
-                No transactions in {title} yet. Add one to start tracking where your money goes.
+                {canWrite
+                  ? `No transactions in ${title} yet. Add one to start tracking where your money goes.`
+                  : `No transactions in ${title} yet.`}
               </p>
               <AddTransactionButton />
             </>

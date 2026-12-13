@@ -1,3 +1,5 @@
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { ButtonLink } from '@/components/Button/Button';
 import { Card } from '@/components/Card/Card';
 import { BarChart } from '@/components/charts/BarChart';
@@ -104,8 +106,11 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const readOnly = !canWriteProfile(activeProfile.role);
   const params = await searchParams;
-  const r = await yearReport(params);
+  const r = await yearReport(profileId, params);
   const spent = monthTotals(r.spending, r.months.length);
   const earned = monthTotals(r.income, r.months.length);
   const saved = earned.total - spent.total;
@@ -118,10 +123,14 @@ export default async function ReportsPage({
   const sortKeys = ['name', 'total', ...r.months];
   const spendingSort = tableSortFromParams(search, sortKeys, 'spendingSort', 'spendingDir');
   const incomeSort = tableSortFromParams(search, sortKeys, 'incomeSort', 'incomeDir');
-  const accounts = listAccounts().map(({ id, name, archived }) => ({ id, name, archived }));
+  const accounts = listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }));
 
   return (
-    <TransactionDrawerProvider accounts={accounts} categories={listCategories()}>
+    <TransactionDrawerProvider
+      accounts={accounts}
+      categories={listCategories(profileId)}
+      readOnly={!canWriteProfile(activeProfile.role)}
+    >
       <PageHead
         title="Reports"
         actions={
@@ -198,7 +207,11 @@ export default async function ReportsPage({
             title="Spending by category"
             rows={r.spending}
             months={r.months}
-            empty={`No spending in ${r.label}. Add a transaction to see it here.`}
+            empty={
+              readOnly
+                ? `No spending in ${r.label}.`
+                : `No spending in ${r.label}. Add a transaction to see it here.`
+            }
             sort={spendingSort}
             sortHref={(key, dir) => tableSortHref('/reports', search.toString(), key, dir, 'spendingSort', 'spendingDir')}
           />
@@ -206,7 +219,11 @@ export default async function ReportsPage({
             title="Income by category"
             rows={r.income}
             months={r.months}
-            empty={`No income in ${r.label}. Add a transaction to see it here.`}
+            empty={
+              readOnly
+                ? `No income in ${r.label}.`
+                : `No income in ${r.label}. Add a transaction to see it here.`
+            }
             sort={incomeSort}
             sortHref={(key, dir) => tableSortHref('/reports', search.toString(), key, dir, 'incomeSort', 'incomeDir')}
           />

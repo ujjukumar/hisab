@@ -24,6 +24,7 @@ export function NetWorthCard({
   hasRows,
   up,
   down,
+  readOnly = false,
 }: {
   period: Period;
   periodItems: { href: string; label: string; current: boolean }[];
@@ -37,6 +38,7 @@ export function NetWorthCard({
   hasRows: boolean;
   up: Row[];
   down: Row[];
+  readOnly?: boolean;
 }) {
   return (
     <Card
@@ -68,7 +70,11 @@ export function NetWorthCard({
       />
       {!hasRows ? (
         <div className={styles.empty}>
-          <p>Add an investment to see what markets did to your money.</p>
+          <p>
+            {readOnly
+              ? 'No investments in this profile yet.'
+              : 'Add an investment to see what markets did to your money.'}
+          </p>
           <AddInvestmentButton />
         </div>
       ) : up.length + down.length > 0 ? (

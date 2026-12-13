@@ -47,7 +47,15 @@ const KINDS = [
 ] as const;
 
 /** The Spending and Income category tables, sharing one add and edit drawer. */
-export function CategoriesTables({ rows, yearLabel }: { rows: CategoryRow[]; yearLabel: string }) {
+export function CategoriesTables({
+  rows,
+  yearLabel,
+  readOnly = false,
+}: {
+  rows: CategoryRow[];
+  yearLabel: string;
+  readOnly?: boolean;
+}) {
   const toast = useToast();
   const searchParams = useSearchParams();
   const [editing, setEditing] = useState<{ row?: CategoryRow; kind: Kind; key: number } | null>(
@@ -108,9 +116,11 @@ export function CategoriesTables({ rows, yearLabel }: { rows: CategoryRow[]; yea
       <DataTable
         title={`${kind === 'expense' ? 'Spending' : 'Income'} (${list.length})`}
         actions={
-          <Button variant="secondary" icon="plus" onClick={add}>
-            {kind === 'expense' ? 'Add spending category' : 'Add income category'}
-          </Button>
+          !readOnly && (
+            <Button variant="secondary" icon="plus" onClick={add}>
+              {kind === 'expense' ? 'Add spending category' : 'Add income category'}
+            </Button>
+          )
         }
         columns={columns}
         rows={list}
@@ -120,15 +130,20 @@ export function CategoriesTables({ rows, yearLabel }: { rows: CategoryRow[]; yea
         empty={
           <>
             <p>
-              No {kind === 'expense' ? 'spending' : 'income'} categories yet. Add one to group your
-              transactions.
+              No {kind === 'expense' ? 'spending' : 'income'} categories yet.
+              {!readOnly && ' Add one to group your transactions.'}
             </p>
-            <Button icon="plus" onClick={add}>
-              Add category
-            </Button>
+            {!readOnly && (
+              <Button icon="plus" onClick={add}>
+                Add category
+              </Button>
+            )}
           </>
         }
-        menu={(c) => (
+        menu={
+          readOnly
+            ? undefined
+            : (c) => (
           <Menu
             label={`Actions for ${c.name}`}
             items={[
@@ -164,7 +179,8 @@ export function CategoriesTables({ rows, yearLabel }: { rows: CategoryRow[]; yea
                   ]),
             ]}
           />
-        )}
+            )
+        }
       />
     );
   };

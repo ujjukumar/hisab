@@ -58,7 +58,8 @@ system, and Git history for implementation detail.
 | Topic | Decision |
 |---|---|
 | Language | TypeScript (Next.js) |
-| Hosting | `127.0.0.1` only, single user, no login; tailnet-only proxy on the VM |
+| Hosting | `127.0.0.1` only, tailnet-only proxy on the VM; local username + password auth (`scrypt`, DB-backed `HttpOnly` sessions, `npm run auth:reset-password` recovery CLI) |
+| Family & profiles | Single SQLite DB scoped by `profile_id`; household admin + optional member logins (`owner`, `editor`, `viewer`), profile switcher, and read-only `/family` combined view + `/api/export/family` CSV |
 | SQLite driver | Node's `node:sqlite` with Drizzle's driver |
 | Styling | CSS Modules, no Tailwind |
 | Charts | Custom SVG |
@@ -109,6 +110,7 @@ Get agreement before changing any of these.
 | Remove Tax and SMS | 11 Dec 2026 | Both slices removed; migration 15 drops 5 tables; `uqr` removed; about 9,300 lines gone. |
 | Hardening and splits (M3) | 11 Dec 2026 | `proxy.ts` Host/Origin guards, backup throttling and retention, `secure_delete`, IST `today()`, feed/zip byte caps, ESLint `lib/db` boundary, and 3-file splits. |
 | Privacy, a11y and speed (M4) | 11 Dec 2026 | Chart/AT privacy masking, reduced-motion & tablist arrow-key nav, incremental `returnSeries()` sweep (315ms → 15ms p95 @ 8yr), client bundle & `/dev/ui` prod 404 verified. |
+| Auth & multi-profile family | 13 Dec 2026 | Migration 16 (`profile_id` + auth/session/profile tables), `/setup`, `/login`, `proxy.ts`, profile isolation, TopBar switcher, `#profiles` & `#family-members` settings, read-only `/family` combined view & `/api/export/family`, plus `auth:reset-password`. |
 
 Owner checks still open: an end-to-end import with a real download and real-account
 balance verification. The SQLite path was tested on Node 26.7, not Node 24.

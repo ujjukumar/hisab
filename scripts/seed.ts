@@ -1,4 +1,12 @@
-import { ensureDefaults, loadEnv, openDatabase } from '../lib/db/connect.ts';
+import { hashPassword } from '../lib/auth/password.ts';
+import {
+  DEFAULT_PROFILE_ID,
+  ensureDefaults,
+  loadEnv,
+  openDatabase,
+  seedProfileDefaults,
+  wipeAll,
+} from '../lib/db/connect.ts';
 import { withTransaction } from '../lib/db/transaction.ts';
 import {
   addDays,
@@ -609,38 +617,32 @@ const HOLDINGS: Holding[] = [
 loadEnv();
 const { sqlite } = openDatabase();
 
-const WIPE = [
-  'transactions',
-  'investment_transactions',
-  'prices',
-  'valuations',
-  'budgets',
-  'assets',
-  'categories',
-  'accounts',
-  'settings',
-];
-
-withTransaction(sqlite, () => {
-  for (const table of WIPE) sqlite.prepare(`DELETE FROM ${table}`).run();
-  sqlite.prepare('DELETE FROM sqlite_sequence').run();
-});
+wipeAll(sqlite);
 ensureDefaults(sqlite);
 
+const demoPasswordHash = await hashPassword('demo1234');
+sqlite.prepare(`UPDATE profiles SET name = 'Aarav', avatar_color = 'c1', is_default = 1 WHERE id = ?`).run(
+  DEFAULT_PROFILE_ID,
+);
+
 const insertAccount = sqlite.prepare(
-  `INSERT INTO accounts (name, type, opening_balance, opening_date, note, due_day, sort_order) VALUES (?, ?, 0, ?, ?, ?, ?)`,
+  // TODO(M3): scope to active profile
+  `INSERT INTO accounts (profile_id, name, type, opening_balance, opening_date, note, due_day, sort_order) VALUES (${DEFAULT_PROFILE_ID}, ?, ?, 0, ?, ?, ?, ?)`,
 );
 const insertTxn = sqlite.prepare(
-  `INSERT INTO transactions (date, type, amount, account_id, to_account_id, category_id, description, note, investment_txn_id)
-   VALUES (@date, @type, @amount, @accountId, @toAccountId, @categoryId, @description, @note, @investmentTxnId)`,
+  // TODO(M3): scope to active profile
+  `INSERT INTO transactions (profile_id, date, type, amount, account_id, to_account_id, category_id, description, note, investment_txn_id)
+   VALUES (${DEFAULT_PROFILE_ID}, @date, @type, @amount, @accountId, @toAccountId, @categoryId, @description, @note, @investmentTxnId)`,
 );
 const insertAsset = sqlite.prepare(
-  `INSERT INTO assets (name, type, asset_class, valuation, account_ref, interest_rate, compounding, start_date, maturity_date, note)
-   VALUES (@name, @type, @assetClass, @valuation, @accountRef, @interestRate, @compounding, @startDate, @maturityDate, @note)`,
+  // TODO(M3): scope to active profile
+  `INSERT INTO assets (profile_id, name, type, asset_class, valuation, account_ref, interest_rate, compounding, start_date, maturity_date, note)
+   VALUES (${DEFAULT_PROFILE_ID}, @name, @type, @assetClass, @valuation, @accountRef, @interestRate, @compounding, @startDate, @maturityDate, @note)`,
 );
 const insertInvTxn = sqlite.prepare(
-  `INSERT INTO investment_transactions (asset_id, date, action, units, price, amount, fees, note)
-   VALUES (@assetId, @date, @action, @units, @price, @amount, @fees, @note)`,
+  // TODO(M3): scope to active profile
+  `INSERT INTO investment_transactions (profile_id, asset_id, date, action, units, price, amount, fees, note)
+   VALUES (${DEFAULT_PROFILE_ID}, @assetId, @date, @action, @units, @price, @amount, @fees, @note)`,
 );
 const insertPrice = sqlite.prepare(
   `INSERT OR REPLACE INTO prices (asset_id, date, price, source) VALUES (?, ?, ?, 'manual')`,
@@ -649,7 +651,8 @@ const insertValuation = sqlite.prepare(
   `INSERT OR REPLACE INTO valuations (asset_id, date, value) VALUES (?, ?, ?)`,
 );
 const insertBudget = sqlite.prepare(
-  `INSERT INTO budgets (category_id, start_month, amount) VALUES (?, ?, ?)`,
+  // TODO(M3): scope to active profile
+  `INSERT INTO budgets (profile_id, category_id, start_month, amount) VALUES (${DEFAULT_PROFILE_ID}, ?, ?, ?)`,
 );
 const setSetting = sqlite.prepare(
   `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -1011,8 +1014,9 @@ withTransaction(sqlite, () => {
   }
   sqlite
     .prepare(
-      `INSERT INTO investment_transactions (asset_id, date, action, units, price, sell_price, amount, fees, note)
-       VALUES (?, '2025-08-21', 'intraday', '50', '1310.0000', '1324.5000', ?, ?, NULL)`,
+      // TODO(M3): scope to active profile
+      `INSERT INTO investment_transactions (profile_id, asset_id, date, action, units, price, sell_price, amount, fees, note)
+       VALUES (${DEFAULT_PROFILE_ID}, ?, '2025-08-21', 'intraday', '50', '1310.0000', '1324.5000', ?, ?, NULL)`,
     )
     .run(soldId.get('Godavari Cement Ltd')!, rupees(725), rupees(45));
   insertInvTxn.run({
@@ -1188,6 +1192,213 @@ withTransaction(sqlite, () => {
   }
 
   setSetting.run('sample_data', 'true');
+
+  /* ---------- users & Meera's family profile ---------- */
+  const demoUserId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO users (username, display_name, password_hash, role, is_active) VALUES ('demo', 'Aarav', ?, 'admin', 1)`,
+      )
+      .run(demoPasswordHash).lastInsertRowid,
+  );
+  sqlite
+    .prepare(`INSERT INTO profile_members (profile_id, user_id, role) VALUES (?, ?, 'owner')`)
+    .run(DEFAULT_PROFILE_ID, demoUserId);
+
+  const meeraProfileId = Number(
+    sqlite
+      .prepare(`INSERT INTO profiles (name, avatar_color, is_default) VALUES ('Meera', 'c3', 0)`)
+      .run().lastInsertRowid,
+  );
+  seedProfileDefaults(sqlite, meeraProfileId);
+
+  sqlite
+    .prepare(
+      `INSERT INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?)
+       ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(meeraProfileId, 'financial_year_start_month', '1');
+  sqlite
+    .prepare(
+      `INSERT INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?)
+       ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(meeraProfileId, 'default_fd_compounding', '"monthly"');
+
+  const meeraUserId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO users (username, display_name, password_hash, role, is_active) VALUES ('meera', 'Meera', ?, 'member', 1)`,
+      )
+      .run(demoPasswordHash).lastInsertRowid,
+  );
+  sqlite
+    .prepare(`INSERT INTO profile_members (profile_id, user_id, role) VALUES (?, ?, 'owner')`)
+    .run(meeraProfileId, meeraUserId);
+  sqlite
+    .prepare(`INSERT INTO profile_members (profile_id, user_id, role) VALUES (?, ?, 'viewer')`)
+    .run(DEFAULT_PROFILE_ID, meeraUserId);
+
+  const meeraBankId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO accounts (profile_id, name, type, opening_balance, opening_date, sort_order) VALUES (?, 'Meera Bank', 'bank', ?, '2026-01-01', 0)`,
+      )
+      .run(meeraProfileId, rupees(185000)).lastInsertRowid,
+  );
+  const meeraCashId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO accounts (profile_id, name, type, opening_balance, opening_date, sort_order) VALUES (?, 'Meera Cash', 'cash', ?, '2026-01-01', 1)`,
+      )
+      .run(meeraProfileId, rupees(6500)).lastInsertRowid,
+  );
+
+  const meeraCat = new Map<string, number>();
+  for (const row of sqlite
+    .prepare('SELECT id, name, kind FROM categories WHERE profile_id = ?')
+    .all(meeraProfileId) as { id: number; name: string; kind: string }[]) {
+    meeraCat.set(`${row.kind}:${row.name}`, row.id);
+  }
+  const mCat = (kind: 'income' | 'expense', name: string) => meeraCat.get(`${kind}:${name}`)!;
+
+  const insertMeeraTxn = sqlite.prepare(
+    `INSERT INTO transactions (profile_id, date, type, amount, account_id, to_account_id, category_id, description, note, investment_txn_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-08-05',
+    'income',
+    rupees(68000),
+    meeraBankId,
+    null,
+    mCat('income', 'Freelance'),
+    'Design retainer',
+    'August invoice',
+    null,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-09-04',
+    'income',
+    rupees(72000),
+    meeraBankId,
+    null,
+    mCat('income', 'Freelance'),
+    'UX workshop',
+    'September invoice',
+    null,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-09-09',
+    'expense',
+    rupees(5400),
+    meeraBankId,
+    null,
+    mCat('expense', 'Groceries'),
+    'Organic market',
+    'Monthly staples',
+    null,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-09-14',
+    'expense',
+    rupees(1850),
+    meeraCashId,
+    null,
+    mCat('expense', 'Dining'),
+    'Cafe lunch',
+    null,
+    null,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-09-16',
+    'transfer',
+    rupees(4000),
+    meeraBankId,
+    meeraCashId,
+    null,
+    'ATM withdrawal',
+    null,
+    null,
+  );
+
+  sqlite
+    .prepare(`INSERT INTO budgets (profile_id, category_id, start_month, amount) VALUES (?, ?, '2026-07', ?)`)
+    .run(meeraProfileId, mCat('expense', 'Groceries'), rupees(9000));
+  sqlite
+    .prepare(`INSERT INTO budgets (profile_id, category_id, start_month, amount) VALUES (?, ?, '2026-07', ?)`)
+    .run(meeraProfileId, mCat('expense', 'Dining'), rupees(4500));
+
+  const meeraMfId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO assets (profile_id, name, type, asset_class, valuation, account_ref)
+         VALUES (?, 'Coastal Balanced Advantage Direct-G', 'mutual_fund', 'equity', 'units', 'Folio ••8812')`,
+      )
+      .run(meeraProfileId).lastInsertRowid,
+  );
+  for (const [date, units, price, amt] of [
+    ['2026-07-10', '400.0000', '25.0000', 10000],
+    ['2026-08-10', '390.6250', '25.6000', 10000],
+    ['2026-09-10', '381.6794', '26.2000', 10000],
+  ] as const) {
+    const invId = Number(
+      sqlite
+        .prepare(
+          `INSERT INTO investment_transactions (profile_id, asset_id, date, action, units, price, amount, fees)
+           VALUES (?, ?, ?, 'buy', ?, ?, ?, 0)`,
+        )
+        .run(meeraProfileId, meeraMfId, date, units, price, rupees(amt)).lastInsertRowid,
+    );
+    insertMeeraTxn.run(
+      meeraProfileId,
+      date,
+      'transfer',
+      rupees(amt),
+      meeraBankId,
+      null,
+      null,
+      'Coastal Balanced Advantage SIP',
+      'Monthly SIP',
+      invId,
+    );
+  }
+  insertPrice.run(meeraMfId, '2026-09-24', '26.6500');
+  insertPrice.run(meeraMfId, '2026-09-25', '26.8200');
+
+  const meeraFdId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO assets (profile_id, name, type, asset_class, valuation, account_ref, interest_rate, compounding, start_date, maturity_date)
+         VALUES (?, 'Meera Fixed Deposit, 7.25%', 'fixed_deposit', 'debt', 'fd', 'Meera Bank', '7.25', 'monthly', '2026-03-15', '2028-03-15')`,
+      )
+      .run(meeraProfileId).lastInsertRowid,
+  );
+  const meeraFdInvId = Number(
+    sqlite
+      .prepare(
+        `INSERT INTO investment_transactions (profile_id, asset_id, date, action, amount, fees)
+         VALUES (?, ?, '2026-03-15', 'deposit', ?, 0)`,
+      )
+      .run(meeraProfileId, meeraFdId, rupees(75000)).lastInsertRowid,
+  );
+  insertMeeraTxn.run(
+    meeraProfileId,
+    '2026-03-15',
+    'transfer',
+    rupees(75000),
+    meeraBankId,
+    null,
+    null,
+    'Meera Fixed Deposit, 7.25%',
+    'Two year deposit',
+    meeraFdInvId,
+  );
 });
 
 /* ---------- report ---------- */
@@ -1195,6 +1406,7 @@ const count = (table: string) =>
   (sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
 console.log('Sample data loaded (all of it invented):');
+console.log(`  ${count('profiles')} profiles, ${count('users')} users`);
 console.log(`  ${count('accounts')} accounts, ${count('categories')} categories`);
 console.log(`  ${count('transactions')} money transactions`);
 console.log(
@@ -1203,6 +1415,9 @@ console.log(
 console.log(
   `  ${count('prices')} prices, ${count('valuations')} valuations, ${count('budgets')} budgets`,
 );
+console.log('Dev login credentials:');
+console.log('  Admin:  demo / demo1234  (owns Aarav & Meera)');
+console.log('  Member: meera / demo1234 (owner on Meera, view-only on Aarav)');
 
 const all = flows();
 for (const row of sqlite

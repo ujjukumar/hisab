@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import type { ReturnLine, ValueSeries } from '@/components/charts/ReturnChart';
 import { tableSortFromParams } from '@/components/DataTable/DataTable';
 import { ReturnsCard } from '@/components/ReturnsCard/ReturnsCard';
@@ -24,13 +26,15 @@ export default async function OverviewPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
   const params = await searchParams;
   const date = today();
-  const all = portfolio(date);
+  const all = portfolio(profileId, date);
   const { rows, showSold, group } = pickHoldings(all, params);
   const hiddenSold = all.filter((r) => r.sold).length;
   const portfolioValue = totals(all, date).value;
-  const options = new Map(assetOptions().map((o) => [o.id, o]));
+  const options = new Map(assetOptions(profileId).map((o) => [o.id, o]));
   const period = PERIODS.find((p) => p === params.period) ?? '1d';
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -38,8 +42,8 @@ export default async function OverviewPage({
     else if (Array.isArray(value)) value.forEach((item) => search.append(key, item));
   }
   const sort = tableSortFromParams(search, SORT_KEYS);
-  const yearStart = await financialYearStartMonth();
-  const data = portfolioData();
+  const yearStart = await financialYearStartMonth(profileId);
+  const data = portfolioData(profileId);
   const scope = group
     ? {
         ...data,
@@ -100,7 +104,7 @@ export default async function OverviewPage({
   );
   const selected = benchmarks.filter((item) => compared.has(item.id));
   const history = benchmarkHistory(selected.map((item) => item.id));
-  const missingIds = new Set(benchmarksMissingHistory(selected.map((item) => item.id)));
+  const missingIds = new Set(benchmarksMissingHistory(selected.map((item) => item.id), profileId));
   const missing = selected
     .filter((item) => missingIds.has(item.id))
     .map(({ id, name }) => ({ id, name }));
@@ -251,6 +255,7 @@ export default async function OverviewPage({
           sort={sort}
           options={options}
           query={query}
+          readOnly={!canWriteProfile(activeProfile.role)}
         />
 
         <p className="footnote">

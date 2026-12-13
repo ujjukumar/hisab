@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { requireProfilePage } from '@/lib/auth/session';
+import { canWriteProfile } from '@/lib/auth/store';
 import { ButtonLink } from '@/components/Button/Button';
 import { SearchField, SelectField } from '@/components/Field/Field';
 import {
@@ -30,17 +32,20 @@ export default async function InvestmentTransactionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { activeProfile } = await requireProfilePage();
+  const profileId = activeProfile.id;
+  const canWrite = canWriteProfile(activeProfile.role);
   const params = await searchParams;
   const f = parseInvTxnFilters(params);
-  const { rows, count } = listInvestmentTxns(f);
+  const { rows, count } = listInvestmentTxns(profileId, f);
   const editId = paramReader(params).id('edit');
-  const options = assetOptions();
+  const options = assetOptions(profileId);
   const filtered = Boolean(f.from || f.to || f.action || f.group || f.assetId || f.q);
   const exportQuery = invTxnFilterParams({ ...f, limit: PAGE_SIZE }).toString();
 
   return (
     <div className="wrap page-body">
-      {editId && <OpenFromUrl row={getInvestmentTxn(editId)} />}
+      {editId && <OpenFromUrl row={getInvestmentTxn(profileId, editId)} />}
       <FilterForm
         path="/investments/transactions"
         label="Filter investment transactions"
@@ -119,7 +124,11 @@ export default async function InvestmentTransactionsPage({
             </>
           ) : (
             <>
-              <p>No investment transactions yet. Record a buy or a deposit to start tracking.</p>
+              <p>
+                {canWrite
+                  ? 'No investment transactions yet. Record a buy or a deposit to start tracking.'
+                  : 'No investment transactions yet.'}
+              </p>
               <RecordTransactionButton />
             </>
           )

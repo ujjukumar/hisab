@@ -17,7 +17,8 @@ import type { AssetOption, InvTxnRow } from '@/lib/queries/investments';
 import { useInvestmentDrawer } from './drawerShared';
 
 export function AddInvestmentButton() {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
+  if (readOnly) return null;
   return (
     <Button icon="plus" hideLabelOnMobile onClick={() => open({ kind: 'txn' })}>
       Add investment
@@ -27,7 +28,8 @@ export function AddInvestmentButton() {
 
 /** A small "Add" link, e.g. beside an investment type with no holdings yet. `label` names what it adds. */
 export function AddInvestmentLink({ label }: { label: string }) {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
+  if (readOnly) return null;
   return (
     <button
       type="button"
@@ -41,7 +43,8 @@ export function AddInvestmentLink({ label }: { label: string }) {
 }
 
 export function RecordTransactionButton({ assetId }: { assetId?: number }) {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
+  if (readOnly) return null;
   return (
     <Button icon="plus" hideLabelOnMobile onClick={() => open({ kind: 'txn', assetId })}>
       Record transaction
@@ -77,8 +80,9 @@ export function FetchPricesButton({
   label: string;
   variant?: 'icon' | 'button';
 }) {
+  const { readOnly } = useInvestmentDrawer();
   const { fetchPrices, pending } = useFetchPrices(ids);
-  if (ids.length === 0) return null;
+  if (readOnly || ids.length === 0) return null;
   return variant === 'icon' ? (
     <IconButton icon="refresh" label={pending ? 'Fetching prices' : label} onClick={fetchPrices} aria-disabled={pending} />
   ) : (
@@ -94,8 +98,8 @@ export function UpdateValuesButton({ ids, label, variant = 'icon' }: {
   label: string;
   variant?: 'icon' | 'button';
 }) {
-  const { open } = useInvestmentDrawer();
-  if (ids.length === 0) return null;
+  const { open, readOnly } = useInvestmentDrawer();
+  if (readOnly || ids.length === 0) return null;
   return variant === 'icon' ? (
     <IconButton icon="refresh" label={label} onClick={() => open({ kind: 'updates', ids })} />
   ) : (
@@ -123,10 +127,11 @@ function useArchive() {
 
 /** The ⋮ menu on a holding. `compact` is the detail page's version, whose other actions are buttons. */
 export function HoldingRowMenu({ asset, compact }: { asset: AssetOption; compact?: boolean }) {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
   const router = useRouter();
   const archive = useArchive();
   const { fetchPrices } = useFetchPrices([asset.id]);
+  if (readOnly) return null;
   const edit = { label: 'Edit investment', onSelect: () => open({ kind: 'asset', id: asset.id }) };
   const archiveItem = asset.archived
     ? { label: 'Unarchive', onSelect: () => archive(asset.id, false) }
@@ -157,8 +162,9 @@ export function HoldingRowMenu({ asset, compact }: { asset: AssetOption; compact
 
 /** The ⋮ menu on an investment transaction. Delete takes the linked Money row with it. */
 export function InvestmentTxnMenu({ row }: { row: InvTxnRow }) {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
   const toast = useToast();
+  if (readOnly) return null;
 
   async function remove() {
     const result = await deleteInvestmentTxn(row.id);
@@ -190,7 +196,7 @@ export function InvestmentTxnMenu({ row }: { row: InvTxnRow }) {
 
 /** Opens the edit drawer for `?edit=<id>` (from a linked Money row), then drops the parameter. */
 export function OpenFromUrl({ row }: { row: InvTxnRow | null }) {
-  const { open } = useInvestmentDrawer();
+  const { open, readOnly } = useInvestmentDrawer();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -198,7 +204,7 @@ export function OpenFromUrl({ row }: { row: InvTxnRow | null }) {
   const handled = useRef(false);
 
   useEffect(() => {
-    if (handled.current) return;
+    if (readOnly || handled.current) return;
     handled.current = true;
     if (row) open({ kind: 'txn', row });
     else toast('That investment transaction no longer exists.');
@@ -206,7 +212,7 @@ export function OpenFromUrl({ row }: { row: InvTxnRow | null }) {
     next.delete('edit');
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [row, open, toast, router, pathname, params]);
+  }, [readOnly, row, open, toast, router, pathname, params]);
 
   return null;
 }

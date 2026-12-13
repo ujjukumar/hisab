@@ -4,8 +4,15 @@ import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/Button/Button';
 import { FieldError, SelectField, TextField } from '@/components/Field/Field';
 import { useToast } from '@/components/Toast/Toast';
+import {
+  addBenchmark,
+  removeBenchmark,
+} from '@/lib/actions/benchmarks';
+import {
+  changeOwnPasswordAction,
+  revokeOtherSessionsAction,
+} from '@/lib/actions/auth';
 import { restoreBackup, savePreferences, startFresh } from '@/lib/actions/settings';
-import { addBenchmark, removeBenchmark } from '@/lib/actions/benchmarks';
 import { COMPOUNDING, COMPOUNDING_LABELS } from '@/lib/domain/assets';
 import type { BenchmarkIndex } from '@/lib/domain/benchmarks';
 import { MONTH_NAMES } from '@/lib/domain/dates';
@@ -202,4 +209,52 @@ export function BenchmarkToggles({ indices, chosen, full }: {
     </div>
     {error && <FieldError>{error}</FieldError>}
   </div>;
+}
+
+export function ChangePasswordForm() {
+  const f = useActionForm(changeOwnPasswordAction, 'Password updated');
+  return (
+    <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+      <TextField
+        label="Current password"
+        name="currentPassword"
+        type="password"
+        autoComplete="current-password"
+        {...f.describe('currentPassword')}
+      />
+      {f.error('currentPassword')}
+      <TextField
+        label="New password"
+        name="newPassword"
+        type="password"
+        autoComplete="new-password"
+        {...f.describe('newPassword')}
+      />
+      {f.error('newPassword')}
+      <TextField
+        label="Confirm new password"
+        name="confirmPassword"
+        type="password"
+        autoComplete="new-password"
+        {...f.describe('confirmPassword')}
+      />
+      {f.error('confirmPassword')}
+      {f.summary}
+      <Button type="submit" disabled={f.pending}>
+        {f.pending ? 'Updating…' : 'Update password'}
+      </Button>
+    </form>
+  );
+}
+
+export function RevokeOtherSessionsForm() {
+  const f = useActionForm(revokeOtherSessionsAction, 'Other devices signed out');
+  return (
+    <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+      {f.summary}
+      <Button type="submit" variant="secondary" disabled={f.pending}>
+        {f.pending ? 'Signing out…' : 'Sign out other devices'}
+      </Button>
+    </form>
+  );
 }
