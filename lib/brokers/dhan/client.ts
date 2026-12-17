@@ -119,7 +119,7 @@ async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<un
 
     if (res.status === 401 && !retried401) {
       retried401 = true;
-      invalidateDhanToken(account.key);
+      await invalidateDhanToken(account.key);
       attempt--;
       continue;
     }
@@ -146,6 +146,12 @@ async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<un
                 res.statusText,
             )
           : res.statusText;
+      if (!retried401 && res.status === 400 && /token|expired|unauthorized/i.test(msg)) {
+        retried401 = true;
+        await invalidateDhanToken(account.key);
+        attempt--;
+        continue;
+      }
       throw new DhanApiError(`Dhan GET ${pathname} failed (${res.status}): ${msg}`);
     }
 

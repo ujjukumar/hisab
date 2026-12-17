@@ -145,14 +145,13 @@ async function mintAccessToken(account: DhanAccountConfig): Promise<CachedToken>
   );
 }
 
-export function invalidateDhanToken(accountKey: string): void {
+export async function invalidateDhanToken(accountKey: string): Promise<void> {
   tokenCache.delete(accountKey);
-  void readDiskTokens().then((disk) => {
-    if (accountKey in disk) {
-      delete disk[accountKey];
-      return writeDiskTokens(disk);
-    }
-  });
+  const disk = await readDiskTokens();
+  if (accountKey in disk) {
+    delete disk[accountKey];
+    await writeDiskTokens(disk);
+  }
 }
 
 export async function getDhanAccessToken(account: DhanAccountConfig): Promise<string> {
