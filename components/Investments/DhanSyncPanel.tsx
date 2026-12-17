@@ -39,10 +39,8 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
     return (
       <div className={styles.panel}>
         <p className="muted">
-          No Dhan accounts configured. Add <code>DHAN_ACCOUNTS_JSON</code> to{' '}
-          <code>.env.local</code> (mapping each account&rsquo;s <code>profileId</code>,{' '}
-          <code>clientId</code>, <code>pin</code>, and <code>totpSecret</code>) to enable
-          automatic read-only trade &amp; holdings sync.
+          No Dhan accounts linked to this profile. Dhan sync supports Indian NSE/BSE/F&amp;O
+          accounts configured via <code>DHAN_ACCOUNTS_JSON</code> in <code>.env.local</code>.
         </p>
       </div>
     );

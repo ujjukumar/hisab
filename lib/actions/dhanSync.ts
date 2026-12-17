@@ -142,10 +142,32 @@ async function runSyncForAccount(
         : defaultFrom;
 
   try {
-    const rawTrades =
+    let rawTrades =
       mode === 'live'
         ? await getDhanTodayTrades(account)
         : await getDhanTradeHistory(account, fromDate, toDate);
+
+    // Live /v2/trades omits ISIN; enrich from /v2/holdings so we match existing ISIN assets.
+    if (mode === 'live' && rawTrades.some((t) => !t.isin)) {
+      try {
+        const holdings = await getDhanHoldings(account);
+        const isinBySecId = new Map<string, string>();
+        const isinBySym = new Map<string, string>();
+        for (const h of holdings) {
+          if (!h.isin) continue;
+          isinBySecId.set(h.securityId, h.isin);
+          isinBySym.set(h.tradingSymbol.trim().toUpperCase(), h.isin);
+        }
+        rawTrades = rawTrades.map((t) => {
+          if (t.isin) return t;
+          const sym = (t.tradingSymbol ?? '').trim().toUpperCase();
+          const matchedIsin = isinBySecId.get(t.securityId) ?? (sym ? isinBySym.get(sym) : undefined);
+          return matchedIsin ? { ...t, isin: matchedIsin } : t;
+        });
+      } catch {
+        // Non-fatal: fall back to tradingSymbol matching
+      }
+    }
 
     // Build initial held map for F&O symbol lookup
     const profileAssets = db

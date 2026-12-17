@@ -38,7 +38,9 @@ export default async function ImportPage() {
     .filter((a) => !a.archived)
     .map(({ id, name }) => ({ id, name }));
   const dhanStatus = await getDhanSyncStatus();
-  const dhanAccounts = dhanStatus.ok ? dhanStatus.accounts : [];
+  const dhanAccounts = dhanStatus.ok
+    ? dhanStatus.accounts.filter((a) => a.profileId === activeProfile.id)
+    : [];
   const profileNames: Record<number, string> = { [activeProfile.id]: activeProfile.name };
   try {
     for (const p of listProfilesForAdmin()) profileNames[p.id] = p.name;
