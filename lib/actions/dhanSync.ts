@@ -425,13 +425,17 @@ export async function getDhanHoldingsReconciliation(
     const hisaabByIsin = new Map<string, { symbol: string; qty: number }>();
 
     for (const a of deliveryAssets) {
-      const txns = db
+      const rawTxns = db
         .select()
         .from(investmentTransactions)
         .where(eq(investmentTransactions.assetId, a.id))
         .all()
-        .filter((t) => t.action !== 'intraday') as HoldingTxn[];
-      const qty = computeHolding(txns).units.toNumber();
+        .filter((t) => t.action !== 'intraday');
+      const isIndian =
+        /^IN[A-Z0-9]{10}$/.test((a.symbol ?? '').trim().toUpperCase()) ||
+        rawTxns.some((t) => t.source === 'dhan');
+      if (!isIndian) continue;
+      const qty = computeHolding(rawTxns as HoldingTxn[]).units.toNumber();
       if (qty <= 0) continue;
       const key = (a.symbol ?? a.name).trim().toUpperCase();
       hisaabByIsin.set(key, { symbol: a.name, qty });

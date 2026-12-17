@@ -152,22 +152,23 @@ export async function fetchAndSave(
   );
   const bseRows = pricesFor(missingNse, bseMap);
   const listedRows = [...upstoxRows, ...nseRows, ...bseRows];
-  const missing = nse.length - listedRows.length;
-  if (missing && upstoxError && !problems.includes(upstoxError)) problems.push(upstoxError);
-  if (missing && nseResult.status === 'rejected') {
+  const matchedIds = new Set(listedRows.map((r) => r.assetId));
+  const missingIndian = nse.filter((a) => !a.isSymbolOnly && !matchedIds.has(a.id)).length;
+  if (missingIndian && upstoxError && !problems.includes(upstoxError)) problems.push(upstoxError);
+  if (missingIndian && nseResult.status === 'rejected') {
     fail(nseResult.reason);
   } else if (dailyBackfill) {
-    if (settled && missing && marketFileFound) {
+    if (settled && missingIndian && marketFileFound) {
       absent.push(...nse.filter((asset) => !listedRows.some((row) => row.assetId === asset.id))
         .map((asset) => asset.id));
     }
-  } else if (missing && !unavailable) {
-    if (nseMap.size === 0 && bseMap.size === 0) {
+  } else if (missingIndian && !unavailable) {
+    if (upstoxRows.length === 0 && nseMap.size === 0 && bseMap.size === 0) {
       if (lookBackDays > 1)
         problems.push('NSE and BSE had no closing prices for this week. Run again later to retry.');
     } else {
       problems.push(
-        `NSE and BSE had no price for ${missing === 1 ? '1 investment' : `${missing} investments`}. Check the ISIN in each one.`,
+        `NSE and BSE had no price for ${missingIndian === 1 ? '1 investment' : `${missingIndian} investments`}. Check the ISIN in each one.`,
       );
     }
   }
