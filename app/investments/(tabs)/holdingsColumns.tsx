@@ -11,6 +11,7 @@ import {
   formatDate,
   formatPercentNoPlus,
   formatReturn,
+  formatTime,
   formatUnits,
   gainClass,
 } from '@/lib/domain/format';
@@ -76,7 +77,7 @@ export function holdingsColumns(
             r.sold || r.asset.valuation !== 'units'
               ? maskRef(r.asset.accountRef) || ASSET_TYPE_LABELS[r.asset.type]
               : r.price
-                ? `${price(r.price.price)} on ${formatDate(r.price.date)}`
+                ? `${price(r.price.price)} on ${formatDate(r.price.date)}${r.price.updatedAt ? `, ${formatTime(r.price.updatedAt)}` : ''}`
                 : r.holding.lastBuyPrice
                   ? `${price(r.holding.lastBuyPrice)}, price not updated`
                   : 'Price not updated'

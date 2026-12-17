@@ -38,7 +38,7 @@ export function fdValue(fd: {
     .toNumber();
 }
 
-export type Price = { date: IsoDate; price: string };
+export type Price = { date: IsoDate; price: string; updatedAt?: string };
 export type Valued = {
   value: Paise;
   /** The latest price used, for units assets. */

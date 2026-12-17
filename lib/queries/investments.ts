@@ -107,7 +107,12 @@ export const freshPortfolioData = (profileId: number): PortfolioData => ({
     .all(),
   txns: allTxns(profileId),
   prices: db
-    .select({ assetId: prices.assetId, date: prices.date, price: prices.price })
+    .select({
+      assetId: prices.assetId,
+      date: prices.date,
+      price: prices.price,
+      updatedAt: prices.updatedAt,
+    })
     .from(prices)
     .innerJoin(assets, eq(prices.assetId, assets.id))
     .where(eq(assets.profileId, profileId))
@@ -125,7 +130,12 @@ export const allPortfolioDataForAdmin = (): PortfolioData => ({
   assets: db.select().from(assets).orderBy(asc(assets.name)).all(),
   txns: db.select(txnColumns).from(investmentTransactions).all(),
   prices: db
-    .select({ assetId: prices.assetId, date: prices.date, price: prices.price })
+    .select({
+      assetId: prices.assetId,
+      date: prices.date,
+      price: prices.price,
+      updatedAt: prices.updatedAt,
+    })
     .from(prices)
     .all(),
   valuations: db
