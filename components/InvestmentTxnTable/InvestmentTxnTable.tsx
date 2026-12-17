@@ -58,6 +58,11 @@ const columns = (showAsset: boolean): Column<InvTxnRow>[] => [
     cell: (t) => (
       <>
         <span className={tableStyles.catChip}>{ACTION_LABELS[t.action]}</span>
+        {t.syncStatus === 'provisional' && (
+          <span className={tableStyles.nameSub} title="Live fill; fees finalize on EOD sync">
+            Provisional
+          </span>
+        )}
         {!showAsset && t.note && <span className={tableStyles.nameSub}>{t.note}</span>}
       </>
     ),

@@ -45,7 +45,7 @@ export const DISPLAY_GROUPS = [
   { key: 'gold', title: 'Gold', types: ['gold'] },
   { key: 'fixed_income', title: 'Fixed income', types: ['fixed_deposit', 'bond', 'ppf', 'epf'] },
   { key: 'nps', title: 'NPS', types: ['nps'] },
-  { key: 'other', title: 'Other', types: ['other'] },
+  { key: 'other', title: 'Other & F&O', types: ['fno', 'other'] },
 ] as const;
 
 export type DisplayGroupKey = (typeof DISPLAY_GROUPS)[number]['key'];

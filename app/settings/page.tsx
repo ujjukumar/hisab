@@ -6,7 +6,9 @@ import {
   ProfilesAdminCard,
 } from '@/components/FamilySettings/FamilySettings';
 import { PageHead } from '@/components/PageHead/PageHead';
-import { AutoPricesSwitch, PastPrices, UpdatePricesButton } from '@/components/Prices/Prices';
+import { AutoPricesSwitch, PastPrices, UpdatePricesButton, UpstoxPricesButtons } from '@/components/Prices/Prices';
+import { getDhanSyncStatus } from '@/lib/actions/dhanSync';
+import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import {
   BenchmarkToggles,
   ChangePasswordForm,
@@ -57,6 +59,10 @@ export default async function SettingsPage() {
   const adminUsers = isAdmin ? listUsersForAdmin() : [];
   const benchmarks = isAdmin ? benchmarkList().map(({ id, code }) => ({ id, code })) : [];
   const full = benchmarks.length >= MAX_BENCHMARKS;
+  const upstoxConfigured = isUpstoxConfigured();
+  const dhanStatus = isAdmin ? await getDhanSyncStatus() : null;
+  const dhanAccounts = dhanStatus && dhanStatus.ok ? dhanStatus.accounts : [];
+  const profileNameById = new Map(adminProfiles.map((p) => [p.id, p.name]));
   const indian = BENCHMARK_INDICES.filter((index) => index.region === 'india');
   const world = BENCHMARK_INDICES.filter((index) => index.region === 'world');
 
@@ -188,8 +194,20 @@ export default async function SettingsPage() {
                   replaced.
                 </p>
               </SettingRow>
-              <SettingRow title="Update prices now" control={<UpdatePricesButton />}>
+              <SettingRow
+                title="Update prices now"
+                control={<UpdatePricesButton upstoxConfigured={upstoxConfigured} />}
+              >
                 <p>{last ? priceStatus(last) : 'Prices not updated automatically yet.'}</p>
+              </SettingRow>
+              <SettingRow
+                title="Upstox live & history"
+                control={<UpstoxPricesButtons configured={upstoxConfigured} />}
+              >
+                <p>
+                  Fast latest quotes and first-buy-date historical daily closes for stocks and ETFs
+                  via Upstox.
+                </p>
               </SettingRow>
               <SettingRow
                 title="Fetch past prices"
@@ -203,6 +221,47 @@ export default async function SettingsPage() {
                   Progress and Stop stay available on every page; an unfinished run resumes when the
                   app reopens.
                 </p>
+              </SettingRow>
+            </Card>
+          )}
+
+          {isAdmin && (
+            <Card
+              title="Broker & market feeds"
+              sub="Read-only credentials stay in .env.local and are never stored in the database."
+            >
+              <SettingRow
+                title="Upstox Analytics Token"
+                control={<span className="muted">{upstoxConfigured ? 'Configured' : 'Not configured'}</span>}
+              >
+                <p>
+                  Used for fast latest stock/ETF quotes and first-buy-date historical daily closes.
+                </p>
+              </SettingRow>
+              <SettingRow
+                title="Dhan accounts"
+                control={
+                  <ButtonLink variant="secondary" href="/investments/import">
+                    Open Dhan sync
+                  </ButtonLink>
+                }
+              >
+                {dhanAccounts.length === 0 ? (
+                  <p>
+                    No Dhan accounts configured. Set <code>DHAN_ACCOUNTS_JSON</code> in{' '}
+                    <code>.env.local</code> to sync trades and check holdings.
+                  </p>
+                ) : (
+                  <ul className="stack">
+                    {dhanAccounts.map((acc) => (
+                      <li key={acc.key}>
+                        <strong>{acc.label}</strong> ({acc.maskedClientId}) → Profile:{' '}
+                        {profileNameById.get(acc.profileId) ?? `#${acc.profileId}`} · Last EOD sync:{' '}
+                        {acc.lastSyncedDate ?? 'Never'}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </SettingRow>
             </Card>
           )}

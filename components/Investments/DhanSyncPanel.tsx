@@ -1,0 +1,324 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/Button/Button';
+import { useToast } from '@/components/Toast/Toast';
+import {
+  getDhanHoldingsReconciliation,
+  syncAllDhanAccounts,
+  syncDhanAccount,
+  type DhanAccountStatus,
+  type DhanHoldingDiff,
+  type DhanSyncResult,
+} from '@/lib/actions/dhanSync';
+import { backfillUpstoxPrices } from '@/lib/actions/prices';
+import styles from './DhanSyncPanel.module.css';
+
+type Props = {
+  accounts: DhanAccountStatus[];
+  profileNames: Record<number, string>;
+  upstoxConfigured: boolean;
+};
+
+export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Props) {
+  const toast = useToast();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [showDates, setShowDates] = useState(false);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [lastResults, setLastResults] = useState<Extract<DhanSyncResult, { ok: true }>[]>([]);
+  const [reconcile, setReconcile] = useState<{
+    accountKey: string;
+    items: DhanHoldingDiff[];
+  } | null>(null);
+  const [mismatchesOnly, setMismatchesOnly] = useState(true);
+
+  if (!accounts.length) {
+    return (
+      <div className={styles.panel}>
+        <p className="muted">
+          No Dhan accounts configured. Add <code>DHAN_ACCOUNTS_JSON</code> to{' '}
+          <code>.env.local</code> (mapping each account&rsquo;s <code>profileId</code>,{' '}
+          <code>clientId</code>, <code>pin</code>, and <code>totpSecret</code>) to enable
+          automatic read-only trade &amp; holdings sync.
+        </p>
+      </div>
+    );
+  }
+
+  const rangeOpts = () => ({
+    ...(fromDate ? { fromDate } : {}),
+    ...(toDate ? { toDate } : {}),
+  });
+
+  const handleSyncAll = (mode: 'eod' | 'live') => {
+    if (pending) return;
+    start(async () => {
+      const res = await syncAllDhanAccounts({ mode, ...(mode === 'eod' ? rangeOpts() : {}) });
+      if (!res.ok) {
+        toast(res.message);
+        return;
+      }
+      const okRows = res.results.filter(
+        (r): r is Extract<DhanSyncResult, { ok: true }> => r.ok,
+      );
+      const errRows = res.results.filter((r) => !r.ok);
+      setLastResults(okRows);
+      if (errRows.length) {
+        toast(errRows.map((e) => e.message).join(' '));
+      } else {
+        const totalImp = okRows.reduce((s, r) => s + r.imported, 0);
+        const totalUpd = okRows.reduce((s, r) => s + r.updated, 0);
+        toast(`Dhan ${mode.toUpperCase()} sync done: ${totalImp} imported, ${totalUpd} updated`);
+      }
+      router.refresh();
+    });
+  };
+
+  const handleSyncOne = (accountKey: string, mode: 'eod' | 'live') => {
+    if (pending) return;
+    start(async () => {
+      const res = await syncDhanAccount({
+        accountKey,
+        mode,
+        ...(mode === 'eod' ? rangeOpts() : {}),
+      });
+      if (!res.ok) {
+        toast(res.message);
+        return;
+      }
+      setLastResults([res]);
+      toast(
+        `${accountKey} (${mode.toUpperCase()}): ${res.imported} imported, ${res.updated} updated`,
+      );
+      router.refresh();
+    });
+  };
+
+  const handleCheckHoldings = (accountKey: string) => {
+    if (pending) return;
+    start(async () => {
+      const res = await getDhanHoldingsReconciliation(accountKey);
+      if (!res.ok) {
+        toast(res.message);
+        return;
+      }
+      setReconcile({ accountKey: res.accountKey, items: res.items });
+      const hasMismatches = res.items.some((i) => i.status !== 'match');
+      setMismatchesOnly(hasMismatches);
+    });
+  };
+
+  const handleBackfill = () => {
+    if (pending) return;
+    start(async () => {
+      const res = await backfillUpstoxPrices();
+      toast(
+        res.ok
+          ? `Backfilled ${res.updated} daily prices from first buy date`
+          : res.message,
+      );
+      if (res.ok) router.refresh();
+    });
+  };
+
+  const totalAssetsCreated = lastResults.reduce((s, r) => s + r.assetsCreated, 0);
+  const allWarnings = lastResults.flatMap((r) =>
+    r.warnings.map((w) => `[${r.accountKey}] ${w}`),
+  );
+
+  const visibleItems = reconcile
+    ? mismatchesOnly
+      ? reconcile.items.filter((i) => i.status !== 'match')
+      : reconcile.items
+    : [];
+  const mismatchCount = reconcile
+    ? reconcile.items.filter((i) => i.status !== 'match').length
+    : 0;
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.topBar}>
+        <Button
+          type="button"
+          variant="primary"
+          aria-disabled={pending}
+          onClick={() => handleSyncAll('eod')}
+        >
+          {pending ? 'Syncing…' : 'Sync all accounts (EOD)'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          aria-disabled={pending}
+          onClick={() => handleSyncAll('live')}
+        >
+          Refresh live trades
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setShowDates((v) => !v)}
+        >
+          {showDates ? 'Hide date range' : 'Custom date range'}
+        </Button>
+      </div>
+
+      {showDates && (
+        <div className={styles.rangeRow}>
+          <label className={styles.dateField}>
+            From date
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.currentTarget.value)}
+            />
+          </label>
+          <label className={styles.dateField}>
+            To date
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.currentTarget.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      <p className="muted">
+        EOD sync pulls settled trade history with exact statutory charges. Live trades show today&rsquo;s
+        fills with ₹0 fees until settled EOD.
+      </p>
+
+      <div className={styles.accountList}>
+        {accounts.map((acc) => (
+          <div key={acc.key} className={styles.accountRow}>
+            <div className={styles.accountMeta}>
+              <span className={styles.accountTitle}>
+                {acc.label} ({acc.maskedClientId})
+              </span>
+              <span className={styles.accountSub}>
+                Profile: {profileNames[acc.profileId] ?? `#${acc.profileId}`} · Last EOD sync:{' '}
+                {acc.lastSyncedDate ?? 'Never'}
+                {acc.lastRun ? ` · Last run: ${acc.lastRun.status}` : ''}
+              </span>
+            </div>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pending}
+                onClick={() => handleSyncOne(acc.key, 'eod')}
+              >
+                Sync EOD
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pending}
+                onClick={() => handleSyncOne(acc.key, 'live')}
+              >
+                Live trades
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pending}
+                onClick={() => handleCheckHoldings(acc.key)}
+              >
+                Check holdings
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {lastResults.length > 0 && (
+        <div className={styles.summaryBox} role="status">
+          {lastResults.map((r) => (
+            <div key={r.accountKey}>
+              <strong>{r.accountKey}</strong> ({r.mode.toUpperCase()}): {r.imported} imported,{' '}
+              {r.updated} updated, {r.skipped} skipped, {r.assetsCreated} new assets created.
+            </div>
+          ))}
+          {totalAssetsCreated > 0 && upstoxConfigured && (
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pending}
+                onClick={handleBackfill}
+              >
+                Backfill Upstox history for new assets
+              </Button>
+            </div>
+          )}
+          {allWarnings.length > 0 && (
+            <ul className={styles.warnings}>
+              {allWarnings.map((w, idx) => (
+                <li key={idx}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {reconcile && (
+        <div className={styles.summaryBox}>
+          <div className={styles.topBar}>
+            <strong>Holdings reconciliation ({reconcile.accountKey})</strong>
+            <span className="muted">
+              {reconcile.items.length - mismatchCount} matched, {mismatchCount} mismatches
+            </span>
+            <label className="muted">
+              <input
+                type="checkbox"
+                checked={mismatchesOnly}
+                onChange={(e) => setMismatchesOnly(e.currentTarget.checked)}
+              />{' '}
+              Show mismatches only
+            </label>
+          </div>
+          <p className="muted">
+            Compares Dhan demat delivery holdings (CNC/MTF) against Hisaab stock/ETF balances
+            (excludes intraday and F&amp;O).
+          </p>
+          {visibleItems.length === 0 ? (
+            <p className={styles.ok}>All delivery holdings match.</p>
+          ) : (
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>Symbol / ISIN</th>
+                    <th className={styles.num}>Dhan Qty</th>
+                    <th className={styles.num}>Hisaab Qty</th>
+                    <th className={styles.num}>Diff</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleItems.map((item) => (
+                    <tr key={`${item.isin}:${item.symbol}`}>
+                      <td>
+                        {item.symbol} <span className="muted">({item.isin})</span>
+                      </td>
+                      <td className={styles.num}>{item.dhanQty}</td>
+                      <td className={styles.num}>{item.hisaabQty}</td>
+                      <td className={styles.num}>{item.diff}</td>
+                      <td className={item.status === 'match' ? styles.ok : styles.bad}>
+                        {item.status.replaceAll('_', ' ')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

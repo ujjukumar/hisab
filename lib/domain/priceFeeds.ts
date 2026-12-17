@@ -152,30 +152,35 @@ export type FeedAsset = {
   isin: string;
   feed: 'amfi' | 'nse';
   navStartDate?: IsoDate;
+  isSymbolOnly?: boolean;
 };
 
 /** Whether automatic market feeds (AMFI/NSE/BSE) can price this holding. */
-export function hasPriceFeed(asset: Pick<Asset, 'type' | 'valuation' | 'symbol'>): boolean {
-  const isin = (asset.symbol ?? '').trim().toUpperCase();
-  return (
-    asset.valuation === 'units' &&
-    (asset.type === 'mutual_fund' || asset.type === 'stock' || asset.type === 'etf') &&
-    ISIN_RE.test(isin)
-  );
+export function hasPriceFeed(
+  asset: Pick<Asset, 'type' | 'valuation' | 'symbol'>,
+  includeNonIsinStocks = false,
+): boolean {
+  const sym = (asset.symbol ?? '').trim().toUpperCase();
+  if (asset.valuation !== 'units' || !sym) return false;
+  if (asset.type === 'mutual_fund') return ISIN_RE.test(sym);
+  if (asset.type === 'stock' || asset.type === 'etf') {
+    return ISIN_RE.test(sym) || includeNonIsinStocks;
+  }
+  return false;
 }
 
-/** Unit-priced funds, stocks and ETFs whose symbol is an ISIN. Nothing else is ever priced automatically. */
-export function feedAssets(assets: Asset[]): FeedAsset[] {
+/** Unit-priced funds, stocks and ETFs. Non-ISIN stocks/ETFs are included only when Upstox is enabled. */
+export function feedAssets(assets: Asset[], includeNonIsinStocks = false): FeedAsset[] {
   return assets.flatMap((a): FeedAsset[] => {
-    if (!hasPriceFeed(a)) return [];
-    const isin = (a.symbol ?? '').trim().toUpperCase();
+    if (!hasPriceFeed(a, includeNonIsinStocks)) return [];
+    const sym = (a.symbol ?? '').trim().toUpperCase();
     if (a.type === 'mutual_fund') return [{
       id: a.id,
-      isin,
+      isin: sym,
       feed: 'amfi',
       ...(a.navStartDate ? { navStartDate: a.navStartDate as IsoDate } : {}),
     }];
-    return [{ id: a.id, isin, feed: 'nse' }];
+    return [{ id: a.id, isin: sym, feed: 'nse', ...(!ISIN_RE.test(sym) ? { isSymbolOnly: true } : {}) }];
   });
 }
 

@@ -1,8 +1,10 @@
 import { applyFeedPrices } from '@/lib/actions/applyPrices';
 import { db } from '@/lib/db/client';
+import type { Asset, InvestmentTransaction } from '@/lib/db/schema';
 import {
   LOOK_BACK_DAYS,
   PUBLISH_GRACE_DAYS,
+  feedAssets,
   pricesFor,
   type FeedAsset,
   type PriceMap,
@@ -16,6 +18,13 @@ import {
   listedPricesOn,
   nseLatest,
 } from '@/lib/feeds';
+import {
+  UpstoxError,
+  fetchUpstoxDailyHistory,
+  fetchUpstoxLtp,
+  isUpstoxConfigured,
+  resolveInstrumentKeys,
+} from '@/lib/feeds/upstox';
 
 const DEBUG_FEEDS = process.env.NODE_ENV === 'development' || process.env.HISAAB_PRICE_DEBUG === '1';
 
@@ -55,15 +64,37 @@ export async function fetchAndSave(
   const none: PriceMap = new Map();
   let noMarketFile = false;
   let marketFileFound = !dailyBackfill;
+  const upstoxMap: PriceMap = new Map();
+  let upstoxError: string | null = null;
+  if (!dailyBackfill && nse.length && isUpstoxConfigured()) {
+    try {
+      const ltpMap = await fetchUpstoxLtp(nse.map((asset) => asset.isin));
+      for (const [id, quote] of ltpMap) {
+        upstoxMap.set(id, { date, price: quote.lastPrice });
+      }
+    } catch (error) {
+      if (error instanceof UpstoxError) {
+        upstoxError = error.message;
+        if (DEBUG_FEEDS) console.warn('[price-feed] upstox ltp fallback', { error: error.message });
+      } else {
+        throw error;
+      }
+    }
+  }
+  const remainingNseIsins = nse
+    .filter((asset) => !upstoxMap.has(asset.isin) && !asset.isSymbolOnly)
+    .map((asset) => asset.isin);
   const listedRequest = !nse.length
     ? Promise.resolve(none)
     : dailyBackfill
-      ? listedPricesOn(date, nse.map((asset) => asset.isin)).then((result) => {
+      ? listedPricesOn(date, nse.filter((a) => !a.isSymbolOnly).map((asset) => asset.isin)).then((result) => {
           noMarketFile = !result.marketFileFound;
           marketFileFound = result.marketFileFound;
           return result.prices;
         })
-      : nseLatest(date, lookBackDays, nse.map((asset) => asset.isin));
+      : remainingNseIsins.length
+        ? nseLatest(date, lookBackDays, remainingNseIsins)
+        : Promise.resolve(none);
   const got = await Promise.allSettled([
     fundIsins.length ? funds(fundIsins, earliestDates) : none,
     listedRequest,
@@ -103,7 +134,9 @@ export async function fetchAndSave(
   if (nseResult.status === 'rejected' && !(nseResult.reason instanceof FeedError))
     throw nseResult.reason;
   const nseMap = nseResult.status === 'fulfilled' ? nseResult.value : none;
-  const missingNse = nse.filter((asset) => !nseMap.has(asset.isin));
+  const missingNse = nse.filter(
+    (asset) => !upstoxMap.has(asset.isin) && !nseMap.has(asset.isin) && !asset.isSymbolOnly,
+  );
   let bseMap: PriceMap = none;
   if (missingNse.length && !dailyBackfill) {
     try {
@@ -112,10 +145,15 @@ export async function fetchAndSave(
       fail(error);
     }
   }
-  const nseRows = pricesFor(nse, nseMap);
+  const upstoxRows = pricesFor(nse, upstoxMap);
+  const nseRows = pricesFor(
+    nse.filter((a) => !upstoxMap.has(a.isin)),
+    nseMap,
+  );
   const bseRows = pricesFor(missingNse, bseMap);
-  const listedRows = nseRows.concat(bseRows);
+  const listedRows = [...upstoxRows, ...nseRows, ...bseRows];
   const missing = nse.length - listedRows.length;
+  if (missing && upstoxError && !problems.includes(upstoxError)) problems.push(upstoxError);
   if (missing && nseResult.status === 'rejected') {
     fail(nseResult.reason);
   } else if (dailyBackfill) {
@@ -164,4 +202,72 @@ export async function fetchAndSave(
     noMarketFile,
     absent,
   };
+}
+
+/**
+ * Backfill missing daily closes for stocks/ETFs via Upstox V3 historical candles,
+ * starting strictly from each symbol's first buy date (`MIN(buy.date)`).
+ */
+export async function backfillUpstoxHistory(
+  assetRows: Asset[],
+  txns: Pick<InvestmentTransaction, 'assetId' | 'action' | 'date'>[],
+  existingPrices: { assetId: number; date: IsoDate }[],
+  asOf: IsoDate = today(),
+): Promise<{ updated: number; problems: string[] }> {
+  if (!isUpstoxConfigured()) return { updated: 0, problems: [] };
+  const yesterday = addDays(asOf, -1);
+  const stockAssets = feedAssets(assetRows, true).filter((a) => a.feed === 'nse');
+  if (!stockAssets.length) return { updated: 0, problems: [] };
+
+  const firstBuyByAsset = new Map<number, IsoDate>();
+  for (const t of txns) {
+    if (t.action !== 'buy') continue;
+    const prev = firstBuyByAsset.get(t.assetId);
+    if (!prev || t.date < prev) firstBuyByAsset.set(t.assetId, t.date);
+  }
+
+  const latestPriceByAsset = new Map<number, IsoDate>();
+  const existingSet = new Set<string>();
+  for (const p of existingPrices) {
+    existingSet.add(`${p.assetId}:${p.date}`);
+    const prev = latestPriceByAsset.get(p.assetId);
+    if (!prev || p.date > prev) latestPriceByAsset.set(p.assetId, p.date);
+  }
+
+  const targets: { asset: FeedAsset; fromDate: IsoDate }[] = [];
+  for (const asset of stockAssets) {
+    const firstBuy = firstBuyByAsset.get(asset.id);
+    if (!firstBuy || firstBuy > yesterday) continue;
+    const latestStored = latestPriceByAsset.get(asset.id);
+    const nextAfterLatest = latestStored ? addDays(latestStored, 1) : firstBuy;
+    const fromDate = firstBuy > nextAfterLatest ? firstBuy : nextAfterLatest;
+    if (fromDate <= yesterday) targets.push({ asset, fromDate });
+  }
+  if (!targets.length) return { updated: 0, problems: [] };
+
+  const keys = await resolveInstrumentKeys(targets.map((t) => t.asset.isin));
+  const rowsToSave: { assetId: number; date: IsoDate; price: string }[] = [];
+  const problems: string[] = [];
+
+  for (const { asset, fromDate } of targets) {
+    const key = keys.get(asset.isin);
+    if (!key) continue;
+    try {
+      const candles = await fetchUpstoxDailyHistory(key, fromDate, yesterday);
+      for (const c of candles) {
+        if (!existingSet.has(`${asset.id}:${c.date}`)) {
+          rowsToSave.push({ assetId: asset.id, date: c.date, price: c.close });
+        }
+      }
+    } catch (error) {
+      if (error instanceof UpstoxError) {
+        if (!problems.includes(error.message)) problems.push(error.message);
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  const updated = rowsToSave.length ? applyFeedPrices(db, rowsToSave) : 0;
+  return { updated, problems };
 }

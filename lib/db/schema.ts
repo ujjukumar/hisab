@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
 /* Money is INTEGER paise. Units, prices and rates are TEXT decimal strings.
@@ -169,11 +170,17 @@ export const investmentTransactions = sqliteTable(
     splitFrom: integer('split_from'),
     splitTo: integer('split_to'),
     note: text('note'),
+    source: text('source'),
+    externalId: text('external_id'),
+    syncStatus: text('sync_status', { enum: ['provisional', 'settled'] }),
+    productType: text('product_type'),
+    exchangeSegment: text('exchange_segment'),
     ...stamps,
   },
   (t) => [
     index('investment_transactions_asset_date').on(t.assetId, t.date),
     index('investment_transactions_profile_date').on(t.profileId, t.date),
+    uniqueIndex('investment_tx_profile_source_ext_idx').on(t.profileId, t.source, t.externalId),
   ],
 );
 
@@ -262,6 +269,7 @@ export const assets = sqliteTable(
         'epf',
         'nps',
         'bond',
+        'fno',
         'other',
       ],
     }).notNull(),
@@ -338,6 +346,31 @@ export const settings = sqliteTable('settings', {
   ...stamps,
 });
 
+export const brokerSyncRuns = sqliteTable(
+  'broker_sync_runs',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    accountKey: text('account_key').notNull(),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    broker: text('broker').notNull().default('dhan'),
+    mode: text('mode', { enum: ['eod', 'live'] }).notNull(),
+    fromDate: text('from_date').notNull(),
+    toDate: text('to_date').notNull(),
+    lastSyncedDate: text('last_synced_date'),
+    importedCount: integer('imported_count').notNull().default(0),
+    updatedCount: integer('updated_count').notNull().default(0),
+    skippedCount: integer('skipped_count').notNull().default(0),
+    assetsCreatedCount: integer('assets_created_count').notNull().default(0),
+    warningsJson: text('warnings_json'),
+    status: text('status', { enum: ['success', 'error'] }).notNull(),
+    errorMessage: text('error_message'),
+    ranAt: text('ran_at').notNull().default(now),
+  },
+  (t) => [index('broker_sync_runs_account_ran').on(t.accountKey, t.ranAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type ProfileMember = typeof profileMembers.$inferSelect;
@@ -351,6 +384,7 @@ export type Asset = typeof assets.$inferSelect;
 export type InvestmentTransaction = typeof investmentTransactions.$inferSelect;
 export type Price = typeof prices.$inferSelect;
 export type Valuation = typeof valuations.$inferSelect;
+export type BrokerSyncRun = typeof brokerSyncRuns.$inferSelect;
 
 export type UserRole = User['role'];
 export type ProfileRole = ProfileMember['role'];

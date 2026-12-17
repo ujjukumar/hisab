@@ -14,6 +14,7 @@ export const ASSET_TYPES = [
   'ppf',
   'epf',
   'nps',
+  'fno',
   'other',
 ] as const satisfies readonly AssetType[];
 
@@ -27,6 +28,7 @@ export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   ppf: 'PPF',
   epf: 'EPF',
   nps: 'NPS',
+  fno: 'F&O',
   other: 'Other',
 };
 
@@ -94,7 +96,7 @@ export const GROUPS: {
     unitWord: 'units',
   },
   { key: 'nps', title: 'NPS', types: ['nps'], nameSub: 'Account', unitWord: 'units' },
-  { key: 'other', title: 'Other', types: ['other'], nameSub: 'Details', unitWord: 'units' },
+  { key: 'other', title: 'Other & F&O', types: ['fno', 'other'], nameSub: 'Details', unitWord: 'units' },
 ];
 
 export function groupOf(type: AssetType): GroupKey {
@@ -102,14 +104,14 @@ export function groupOf(type: AssetType): GroupKey {
 }
 
 export function defaultValuation(type: AssetType): Asset['valuation'] {
-  if (['mutual_fund', 'stock', 'etf', 'gold'].includes(type)) return 'units';
+  if (['mutual_fund', 'stock', 'etf', 'gold', 'fno'].includes(type)) return 'units';
   return type === 'fixed_deposit' ? 'fd' : 'manual';
 }
 
 export function defaultAssetClass(type: AssetType): Asset['assetClass'] {
   if (['mutual_fund', 'stock', 'etf'].includes(type)) return 'equity';
   if (type === 'gold') return 'gold';
-  return type === 'other' ? 'other' : 'debt';
+  return type === 'other' || type === 'fno' ? 'other' : 'debt';
 }
 
 /** The actions an investment of this kind can record, in the drawer's order. */
@@ -117,6 +119,7 @@ export function actionsFor(type: AssetType): InvestmentAction[] {
   if (type === 'stock' || type === 'etf') {
     return ['buy', 'sell', 'intraday', 'dividend', 'split', 'fee'];
   }
+  if (type === 'fno') return ['buy', 'sell', 'intraday', 'fee'];
   if (type === 'mutual_fund') return ['buy', 'sell', 'dividend', 'fee'];
   if (type === 'gold') return ['buy', 'sell', 'fee'];
   return ['deposit', 'withdrawal', 'interest', 'fee'];

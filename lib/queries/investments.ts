@@ -280,6 +280,7 @@ export type InvTxnRow = HoldingTxn & {
   group: GroupKey;
   valuation: Asset['valuation'];
   note: string | null;
+  syncStatus: 'provisional' | 'settled' | null;
   /** Units held after this transaction; null for manual and FD assets. */
   balanceUnits: string | null;
   accountId: number | null;
@@ -324,6 +325,7 @@ export function listInvestmentTxns(
     .select({
       ...txnColumns,
       note: investmentTransactions.note,
+      syncStatus: investmentTransactions.syncStatus,
       assetName: assets.name,
       accountRef: assets.accountRef,
       type: assets.type,

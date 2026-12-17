@@ -22,3 +22,4 @@ Thumbs.db
 
 # UI audit evidence and lint screenshots (untracked working artifact).
 .hallmark/
+.cache/

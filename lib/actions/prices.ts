@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { AuthError, requireAdmin, requireProfileAccess } from '@/lib/auth/session';
-import { fetchAndSave } from '@/lib/actions/priceDownloads';
+import { backfillUpstoxHistory, fetchAndSave } from '@/lib/actions/priceDownloads';
 import { db } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
 import { isValidDate, today, type IsoDate } from '@/lib/domain/dates';
@@ -14,6 +14,7 @@ import {
   pastPriceNeeds,
 } from '@/lib/domain/priceFeeds';
 import { amfiFor, amfiLatest } from '@/lib/feeds';
+import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import { portfolio, portfolioData, priceGaps } from '@/lib/queries/investments';
 import { autoPrices, priceUpdate, type PriceUpdate } from '@/lib/queries/settings';
 import { failed, invalid, type ActionFailure } from '@/lib/validation/money';
@@ -46,7 +47,9 @@ async function updateForProfile(profileId: number): Promise<PriceResult> {
       .filter((r) => !r.sold)
       .map((r) => r.asset.id),
   );
-  const linked = feedAssets(portfolioData(profileId).assets).filter((a) => held.has(a.id));
+  const linked = feedAssets(portfolioData(profileId).assets, isUpstoxConfigured()).filter((a) =>
+    held.has(a.id),
+  );
   const date = today();
   const { updated, problems } = linked.length
     ? await fetchAndSave(linked, date, () => amfiLatest())
@@ -114,7 +117,9 @@ export async function fetchInvestmentPrices(ids: number[]): Promise<PriceResult>
       .filter((row) => !row.sold && selected.has(row.asset.id))
       .map((row) => row.asset.id),
   );
-  const linked = feedAssets(portfolioData(profileId).assets).filter((asset) => held.has(asset.id));
+  const linked = feedAssets(portfolioData(profileId).assets, isUpstoxConfigured()).filter((asset) =>
+    held.has(asset.id),
+  );
   if (!linked.length) return failed('Add a valid ISIN to this investment to fetch its price.');
 
   const { updated, problems } = await fetchAndSave(linked, today(), () => amfiLatest());
@@ -167,6 +172,59 @@ export async function fetchPastPrices(date: string): Promise<PriceResult> {
     day,
     (isins, earliestDates) => amfiFor(day, isins, lookBackDays, earliestDates),
     lookBackDays,
+  );
+  revalidate();
+  return problems.length ? failed(problems.join(' ')) : { ok: true, updated };
+}
+
+/**
+ * Fast Upstox-only latest price refresh for held stocks and ETFs in the active profile.
+ */
+export async function refreshUpstoxPrices(): Promise<PriceResult> {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+  if (!isUpstoxConfigured()) {
+    return failed('UPSTOX_ANALYTICS_TOKEN is not configured in .env.local.');
+  }
+  const held = new Set(
+    portfolio(profileId)
+      .filter((r) => !r.sold)
+      .map((r) => r.asset.id),
+  );
+  const linked = feedAssets(portfolioData(profileId).assets, true).filter(
+    (a) => a.feed === 'nse' && held.has(a.id),
+  );
+  if (!linked.length) return { ok: true, updated: 0 };
+  const { updated, problems } = await fetchAndSave(linked, today(), async () => new Map());
+  revalidate();
+  return problems.length ? failed(problems.join(' ')) : { ok: true, updated };
+}
+
+/**
+ * Backfill historical daily closes via Upstox from each stock/ETF's first buy date.
+ */
+export async function backfillUpstoxPrices(): Promise<PriceResult> {
+  let profileId: number;
+  try {
+    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+  if (!isUpstoxConfigured()) {
+    return failed('UPSTOX_ANALYTICS_TOKEN is not configured in .env.local.');
+  }
+  const data = portfolioData(profileId);
+  const { updated, problems } = await backfillUpstoxHistory(
+    data.assets,
+    data.txns,
+    data.prices,
+    today(),
   );
   revalidate();
   return problems.length ? failed(problems.join(' ')) : { ok: true, updated };
