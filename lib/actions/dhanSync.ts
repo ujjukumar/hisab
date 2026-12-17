@@ -304,7 +304,10 @@ export async function previewDhanSync(input: {
       );
       const matchedNonDhanIds = new Set<number>();
 
-      const sorted = [...assetRows].sort((a, b) => a.date.localeCompare(b.date));
+      const ACTION_ORDER = { buy: 0, intraday: 1, sell: 2 } as const;
+      const sorted = [...assetRows].sort((a, b) =>
+        a.date < b.date ? -1 : a.date > b.date ? 1 : ACTION_ORDER[a.action] - ACTION_ORDER[b.action],
+      );
       for (const r of sorted) {
         const sym = (r.assetKeyTrade.customSymbol || r.assetKeyTrade.tradingSymbol || r.assetKeyTrade.securityId).trim();
         const isin = (r.assetKeyTrade.isin ?? '').trim().toUpperCase() || null;
@@ -493,7 +496,10 @@ async function runSyncForAccount(
         );
         const matchedNonDhanIds = new Set<number>();
 
-        const sorted = [...assetRows].sort((a, b) => a.date.localeCompare(b.date));
+        const ACTION_ORDER = { buy: 0, intraday: 1, sell: 2 } as const;
+      const sorted = [...assetRows].sort((a, b) =>
+        a.date < b.date ? -1 : a.date > b.date ? 1 : ACTION_ORDER[a.action] - ACTION_ORDER[b.action],
+      );
         for (const r of sorted) {
           const existing = existingByExt.get(r.externalId);
           // Skip if an identical manual / Value Research transaction already exists on this date

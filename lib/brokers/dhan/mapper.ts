@@ -366,28 +366,164 @@ export function mapDhanTrades(
     }
   }
 
-  // Case A: Delivery Equity/ETF (CNC / MTF) -> 1 row per orderId
+  // Case A: Delivery Equity/ETF (CNC / MTF) -> pair same-day buy+sell into `intraday`,
+  // and emit unpaired orders 1 row per `orderId`.
   const deliveryOrders = aggregateByOrder(deliveryFills, mode);
+  const deliveryByDaySec = new Map<string, OrderAgg[]>();
   for (const ord of deliveryOrders) {
-    rows.push({
-      assetKeyTrade: ord.sampleTrade,
-      date: ord.date,
-      action: ord.side === 'BUY' ? 'buy' : 'sell',
-      units: ord.qty.toFixed(),
-      price: ord.avgPrice.toFixed(),
-      sellPrice: null,
-      amount: toPaise(ord.valueRupees),
-      fees: ord.feesPaise,
-      note: `Dhan ${ord.productType} order ${ord.orderId}`,
-      source: 'dhan',
-      externalId: `${clientId}:order:${ord.orderId}`,
-      syncStatus: mode === 'eod' ? 'settled' : 'provisional',
-      productType: ord.productType,
-      exchangeSegment: ord.exchangeSegment,
-    });
+    const key = `${ord.date}:${ord.sampleTrade.securityId}`;
+    const list = deliveryByDaySec.get(key) ?? [];
+    list.push(ord);
+    deliveryByDaySec.set(key, list);
+  }
+  for (const dayOrders of deliveryByDaySec.values()) {
+    rows.push(...mapDeliveryDayOrders(clientId, dayOrders, mode));
   }
 
   return { rows, warnings, skippedCount };
+}
+
+type OrderSlice = {
+  ord: OrderAgg;
+  qty: Decimal;
+  valueRupees: Decimal;
+  feesPaise: Paise;
+};
+
+function orderToSlice(ord: OrderAgg, takeQty?: Decimal): OrderSlice {
+  if (!takeQty || takeQty.eq(ord.qty)) {
+    return { ord, qty: ord.qty, valueRupees: ord.valueRupees, feesPaise: ord.feesPaise };
+  }
+  const ratio = takeQty.div(ord.qty);
+  return {
+    ord,
+    qty: takeQty,
+    valueRupees: ord.valueRupees.times(ratio),
+    feesPaise: Math.round(ord.feesPaise * ratio.toNumber()),
+  };
+}
+
+function toDeliveryRow(clientId: string, s: OrderSlice, mode: SyncMode): MappedInvestmentTxn {
+  const avgPrice = s.valueRupees.div(s.qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP);
+  return {
+    assetKeyTrade: s.ord.sampleTrade,
+    date: s.ord.date,
+    action: s.ord.side === 'BUY' ? 'buy' : 'sell',
+    units: s.qty.toFixed(),
+    price: avgPrice.toFixed(),
+    sellPrice: null,
+    amount: toPaise(s.valueRupees),
+    fees: s.feesPaise,
+    note: `Dhan ${s.ord.productType} order ${s.ord.orderId}`,
+    source: 'dhan',
+    externalId: `${clientId}:order:${s.ord.orderId}`,
+    syncStatus: mode === 'eod' ? 'settled' : 'provisional',
+    productType: s.ord.productType,
+    exchangeSegment: s.ord.exchangeSegment,
+  };
+}
+
+function mapDeliveryDayOrders(
+  clientId: string,
+  dayOrders: readonly OrderAgg[],
+  mode: SyncMode,
+): MappedInvestmentTxn[] {
+  const buys = dayOrders.filter((o) => o.side === 'BUY').map((o) => orderToSlice(o));
+  const sells = dayOrders.filter((o) => o.side === 'SELL').map((o) => orderToSlice(o));
+
+  if (buys.length === 0 || sells.length === 0) {
+    return dayOrders.map((o) => toDeliveryRow(clientId, orderToSlice(o), mode));
+  }
+
+  const pairedBuys: OrderSlice[] = [];
+  const pairedSells: OrderSlice[] = [];
+  const usedBuyIdx = new Set<number>();
+  const usedSellIdx = new Set<number>();
+
+  // First pair exact-quantity opposite-side orders so unrelated delivery orders keep their original orderId/price/fees.
+  for (let bi = 0; bi < buys.length; bi++) {
+    const b = buys[bi]!;
+    const si = sells.findIndex((s, idx) => !usedSellIdx.has(idx) && s.qty.eq(b.qty));
+    if (si !== -1) {
+      usedBuyIdx.add(bi);
+      usedSellIdx.add(si);
+      pairedBuys.push(b);
+      pairedSells.push(sells[si]!);
+    }
+  }
+
+  let remBuys = buys.filter((_, i) => !usedBuyIdx.has(i));
+  let remSells = sells.filter((_, i) => !usedSellIdx.has(i));
+
+  // Pair any remaining overlapping buy/sell quantities FIFO.
+  const remBuyQty = remBuys.reduce((s, x) => s.plus(x.qty), new Decimal(0));
+  const remSellQty = remSells.reduce((s, x) => s.plus(x.qty), new Decimal(0));
+  const toPair = Decimal.min(remBuyQty, remSellQty);
+
+  const consumeFrom = (list: OrderSlice[], targetQty: Decimal, outPaired: OrderSlice[]): OrderSlice[] => {
+    let rem = targetQty;
+    const leftover: OrderSlice[] = [];
+    for (const s of list) {
+      if (rem.lte(0)) {
+        leftover.push(s);
+        continue;
+      }
+      if (s.qty.lte(rem)) {
+        outPaired.push(s);
+        rem = rem.minus(s.qty);
+      } else {
+        const pairedSlice = orderToSlice(s.ord, rem);
+        outPaired.push(pairedSlice);
+        leftover.push({
+          ord: s.ord,
+          qty: s.qty.minus(rem),
+          valueRupees: s.valueRupees.minus(pairedSlice.valueRupees),
+          feesPaise: s.feesPaise - pairedSlice.feesPaise,
+        });
+        rem = new Decimal(0);
+      }
+    }
+    return leftover;
+  };
+
+  if (toPair.gt(0)) {
+    remBuys = consumeFrom(remBuys, toPair, pairedBuys);
+    remSells = consumeFrom(remSells, toPair, pairedSells);
+  }
+
+  const out: MappedInvestmentTxn[] = [];
+  if (pairedBuys.length > 0 && pairedSells.length > 0) {
+    const sample = pairedBuys[0]!.ord.sampleTrade;
+    const date = pairedBuys[0]!.ord.date;
+    const secId = sample.securityId;
+    const buyQty = pairedBuys.reduce((s, x) => s.plus(x.qty), new Decimal(0));
+    const buyVal = pairedBuys.reduce((s, x) => s.plus(x.valueRupees), new Decimal(0));
+    const sellQty = pairedSells.reduce((s, x) => s.plus(x.qty), new Decimal(0));
+    const sellVal = pairedSells.reduce((s, x) => s.plus(x.valueRupees), new Decimal(0));
+    const totalFees = [...pairedBuys, ...pairedSells].reduce((s, x) => s + x.feesPaise, 0);
+    const orderIds = [...new Set([...pairedBuys, ...pairedSells].map((x) => x.ord.orderId))].join(', ');
+
+    out.push({
+      assetKeyTrade: sample,
+      date,
+      action: 'intraday',
+      units: buyQty.toFixed(),
+      price: buyVal.div(buyQty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toFixed(),
+      sellPrice: sellVal.div(sellQty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toFixed(),
+      amount: toPaise(sellVal.minus(buyVal)),
+      fees: totalFees,
+      note: `Dhan same-day intraday (${orderIds})`,
+      source: 'dhan',
+      externalId: `${clientId}:cnc-intraday:${date}:${secId}`,
+      syncStatus: mode === 'eod' ? 'settled' : 'provisional',
+      productType: pairedBuys[0]!.ord.productType,
+      exchangeSegment: pairedBuys[0]!.ord.exchangeSegment,
+    });
+  }
+
+  for (const b of remBuys) out.push(toDeliveryRow(clientId, b, mode));
+  for (const s of remSells) out.push(toDeliveryRow(clientId, s, mode));
+  return out;
 }
 
 /**
