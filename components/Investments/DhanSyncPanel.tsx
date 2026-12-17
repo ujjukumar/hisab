@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/Button/Button';
 import { useToast } from '@/components/Toast/Toast';
 import {
+  clearDhanSyncedTrades,
   getDhanHoldingsReconciliation,
   syncAllDhanAccounts,
   syncDhanAccount,
@@ -122,6 +123,20 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
     });
   };
 
+  const handleClearDhan = (accountKey: string) => {
+    if (pending) return;
+    start(async () => {
+      const res = await clearDhanSyncedTrades(accountKey);
+      if (!res.ok) {
+        toast(res.message);
+        return;
+      }
+      setLastResults([]);
+      toast(`Removed ${res.deleted} Dhan-synced transactions`);
+      router.refresh();
+    });
+  };
+
   const totalAssetsCreated = lastResults.reduce((s, r) => s + r.assetsCreated, 0);
   const allWarnings = lastResults.flatMap((r) =>
     r.warnings.map((w) => `[${r.accountKey}] ${w}`),
@@ -227,6 +242,14 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
                 onClick={() => handleCheckHoldings(acc.key)}
               >
                 Check holdings
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={pending}
+                onClick={() => handleClearDhan(acc.key)}
+              >
+                Clear Dhan imports
               </Button>
             </div>
           </div>

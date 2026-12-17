@@ -222,9 +222,30 @@ async function runSyncForAccount(
             .filter((t) => t.source === 'dhan' && t.externalId)
             .map((t) => [t.externalId!, t]),
         );
+        const matchedNonDhanIds = new Set<number>();
 
         const sorted = [...assetRows].sort((a, b) => a.date.localeCompare(b.date));
         for (const r of sorted) {
+          const existing = existingByExt.get(r.externalId);
+          // Skip if an identical manual / Value Research transaction already exists on this date
+          if (!existing) {
+            const incomingUnits = new Decimal(r.units);
+            const dupNonDhan = existingTxns.find(
+              (t) =>
+                t.source !== 'dhan' &&
+                !matchedNonDhanIds.has(t.id) &&
+                t.date === r.date &&
+                t.action === r.action &&
+                t.units !== null &&
+                new Decimal(t.units).eq(incomingUnits),
+            );
+            if (dupNonDhan) {
+              matchedNonDhanIds.add(dupNonDhan.id);
+              skipped++;
+              continue;
+            }
+          }
+
           if (r.action === 'buy') {
             runningHeld = runningHeld.plus(r.units);
           } else if (r.action === 'sell') {
@@ -240,7 +261,6 @@ async function runSyncForAccount(
             runningHeld = runningHeld.minus(sellQty);
           }
 
-          const existing = existingByExt.get(r.externalId);
           if (!existing) {
             tx.insert(investmentTransactions)
               .values({
@@ -391,6 +411,47 @@ export async function syncAllDhanAccounts(input?: {
     results.push(await runSyncForAccount(acc, input?.mode ?? 'eod', input?.fromDate, input?.toDate));
   }
   return { ok: true, results };
+}
+
+/**
+ * Remove all Dhan-synced investment transactions for the account's profile and reset its sync cursor.
+ * Does not touch manual or Value Research-imported transactions.
+ */
+export async function clearDhanSyncedTrades(
+  accountKey: string,
+): Promise<{ ok: true; deleted: number } | ActionFailure> {
+  try {
+    await requireProfileAccess({ write: true });
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+
+  let account: DhanAccountConfig | undefined;
+  try {
+    account = getDhanAccounts().find((a) => a.key === accountKey);
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : 'Invalid Dhan configuration.');
+  }
+  if (!account) return failed(`Dhan account "${accountKey}" is not configured.`);
+
+  let deleted = 0;
+  db.transaction((tx) => {
+    const res = tx
+      .delete(investmentTransactions)
+      .where(
+        and(
+          eq(investmentTransactions.profileId, account.profileId),
+          eq(investmentTransactions.source, 'dhan'),
+        ),
+      )
+      .run();
+    deleted = res.changes as number;
+    tx.delete(brokerSyncRuns).where(eq(brokerSyncRuns.accountKey, account.key)).run();
+  });
+
+  revalidate();
+  return { ok: true, deleted };
 }
 
 export async function getDhanHoldingsReconciliation(
