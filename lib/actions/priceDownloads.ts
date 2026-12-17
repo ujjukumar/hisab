@@ -64,9 +64,10 @@ export async function fetchAndSave(
   const none: PriceMap = new Map();
   let noMarketFile = false;
   let marketFileFound = !dailyBackfill;
+  const upstoxOn = isUpstoxConfigured();
   const upstoxMap: PriceMap = new Map();
   let upstoxError: string | null = null;
-  if (!dailyBackfill && nse.length && isUpstoxConfigured()) {
+  if (!dailyBackfill && nse.length && upstoxOn) {
     try {
       const ltpMap = await fetchUpstoxLtp(nse.map((asset) => asset.isin));
       for (const [id, quote] of ltpMap) {
@@ -75,16 +76,34 @@ export async function fetchAndSave(
     } catch (error) {
       if (error instanceof UpstoxError) {
         upstoxError = error.message;
-        if (DEBUG_FEEDS) console.warn('[price-feed] upstox ltp fallback', { error: error.message });
+        if (DEBUG_FEEDS) console.warn('[price-feed] upstox ltp error', { error: error.message });
+      } else {
+        throw error;
+      }
+    }
+  } else if (dailyBackfill && nse.length && upstoxOn) {
+    try {
+      const keys = await resolveInstrumentKeys(nse.map((asset) => asset.isin));
+      for (const asset of nse) {
+        const key = keys.get(asset.isin);
+        if (!key) continue;
+        const candles = await fetchUpstoxDailyHistory(key, date, date);
+        const hit = candles.find((c) => c.date === date);
+        if (hit) upstoxMap.set(asset.isin, { date: hit.date, price: hit.close });
+      }
+    } catch (error) {
+      if (error instanceof UpstoxError) {
+        upstoxError = error.message;
+        if (DEBUG_FEEDS) console.warn('[price-feed] upstox history error', { error: error.message });
       } else {
         throw error;
       }
     }
   }
-  const remainingNseIsins = nse
-    .filter((asset) => !upstoxMap.has(asset.isin) && !asset.isSymbolOnly)
-    .map((asset) => asset.isin);
-  const listedRequest = !nse.length
+  const remainingNseIsins = upstoxOn
+    ? []
+    : nse.filter((asset) => !upstoxMap.has(asset.isin) && !asset.isSymbolOnly).map((asset) => asset.isin);
+  const listedRequest = !nse.length || upstoxOn
     ? Promise.resolve(none)
     : dailyBackfill
       ? listedPricesOn(date, nse.filter((a) => !a.isSymbolOnly).map((asset) => asset.isin)).then((result) => {
@@ -138,7 +157,7 @@ export async function fetchAndSave(
     (asset) => !upstoxMap.has(asset.isin) && !nseMap.has(asset.isin) && !asset.isSymbolOnly,
   );
   let bseMap: PriceMap = none;
-  if (missingNse.length && !dailyBackfill) {
+  if (missingNse.length && !dailyBackfill && !upstoxOn) {
     try {
       bseMap = await bseLatest(date, lookBackDays, missingNse.map((a) => a.isin));
     } catch (error) {

@@ -6,7 +6,7 @@ import {
   ProfilesAdminCard,
 } from '@/components/FamilySettings/FamilySettings';
 import { PageHead } from '@/components/PageHead/PageHead';
-import { AutoPricesSwitch, PastPrices, UpdatePricesButton, UpstoxPricesButtons } from '@/components/Prices/Prices';
+import { AutoPricesSwitch, PastPrices, UpdatePricesButton } from '@/components/Prices/Prices';
 import { getDhanSyncStatus } from '@/lib/actions/dhanSync';
 import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import {
@@ -184,14 +184,13 @@ export default async function SettingsPage() {
           {isAdmin && (
             <Card
               title="Prices"
-              sub="Only AMFI's, NSE's and BSE's public whole-market files are downloaded. Nothing about your investments is sent."
+              sub="Stocks and ETFs use the Upstox API; mutual funds use AMFI's daily NAV file."
             >
               <SettingRow title="Automatic prices" control={<AutoPricesSwitch on={auto} />}>
                 <p>
                   Once a day, when the app opens, funds get their latest NAV from AMFI and stocks
-                  and ETFs their closing price from NSE, or BSE if NSE has no price. It works for
-                  investments whose symbol is an ISIN. Prices you enter or import are never
-                  replaced.
+                  and ETFs their latest price from Upstox (or NSE/BSE bhavcopy if Upstox is not
+                  configured). Prices you enter or import are never replaced.
                 </p>
               </SettingRow>
               <SettingRow
@@ -199,15 +198,6 @@ export default async function SettingsPage() {
                 control={<UpdatePricesButton upstoxConfigured={upstoxConfigured} />}
               >
                 <p>{last ? priceStatus(last) : 'Prices not updated automatically yet.'}</p>
-              </SettingRow>
-              <SettingRow
-                title="Upstox live & history"
-                control={<UpstoxPricesButtons configured={upstoxConfigured} />}
-              >
-                <p>
-                  Fast latest quotes and first-buy-date historical daily closes for stocks and ETFs
-                  via Upstox.
-                </p>
               </SettingRow>
               <SettingRow
                 title="Fetch past prices"

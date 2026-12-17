@@ -16,9 +16,10 @@ import {
   priceWorkKey,
 } from '@/lib/domain/priceFeeds';
 import { amfiOn } from '@/lib/feeds';
+import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import { allPortfolioDataForAdmin, priceGaps } from '@/lib/queries/investments';
 import { failed, type ActionFailure } from '@/lib/validation/money';
-import { fetchAndSave } from './priceDownloads';
+import { backfillUpstoxHistory, fetchAndSave } from './priceDownloads';
 import {
   claimPriceJob,
   readPriceJob,
@@ -54,6 +55,22 @@ async function runJob(id: string, owner: string): Promise<void> {
       writePriceJob(db, { ...job, heartbeat: new Date().toISOString() });
   }, 10_000);
   try {
+    if (isUpstoxConfigured()) {
+      const data = allPortfolioDataForAdmin();
+      const upstoxBackfill = await backfillUpstoxHistory(
+        data.assets,
+        data.txns,
+        data.prices,
+        today(),
+      );
+      const jobNow = current(id, owner);
+      if (jobNow && upstoxBackfill.updated > 0) {
+        writePriceJob(db, {
+          ...jobNow,
+          updated: jobNow.updated + upstoxBackfill.updated,
+        });
+      }
+    }
     while (true) {
       const job = current(id, owner);
       if (!job) return;
