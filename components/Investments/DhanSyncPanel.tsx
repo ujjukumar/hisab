@@ -7,13 +7,16 @@ import { useToast } from '@/components/Toast/Toast';
 import {
   clearDhanSyncedTrades,
   getDhanHoldingsReconciliation,
-  syncAllDhanAccounts,
+  previewDhanSync,
   syncDhanAccount,
   type DhanAccountStatus,
   type DhanHoldingDiff,
+  type DhanPreviewItem,
+  type DhanPreviewResult,
   type DhanSyncResult,
 } from '@/lib/actions/dhanSync';
 import { backfillUpstoxPrices } from '@/lib/actions/prices';
+import { formatAmount, formatDate } from '@/lib/domain/format';
 import styles from './DhanSyncPanel.module.css';
 
 type Props = {
@@ -30,6 +33,8 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [lastResults, setLastResults] = useState<Extract<DhanSyncResult, { ok: true }>[]>([]);
+  const [previews, setPreviews] = useState<Extract<DhanPreviewResult, { ok: true }>[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [reconcile, setReconcile] = useState<{
     accountKey: string;
     items: DhanHoldingDiff[];
@@ -52,47 +57,87 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
     ...(toDate ? { toDate } : {}),
   });
 
-  const handleSyncAll = (mode: 'eod' | 'live') => {
+  const loadPreview = (targetKeys: string[], mode: 'eod' | 'live') => {
     if (pending) return;
     start(async () => {
-      const res = await syncAllDhanAccounts({ mode, ...(mode === 'eod' ? rangeOpts() : {}) });
-      if (!res.ok) {
-        toast(res.message);
-        return;
+      const nextPreviews: Extract<DhanPreviewResult, { ok: true }>[] = [];
+      const errors: string[] = [];
+      for (const accountKey of targetKeys) {
+        const res = await previewDhanSync({
+          accountKey,
+          mode,
+          ...(mode === 'eod' ? rangeOpts() : {}),
+        });
+        if (res.ok) nextPreviews.push(res);
+        else errors.push(`${accountKey}: ${res.message}`);
       }
-      const okRows = res.results.filter(
-        (r): r is Extract<DhanSyncResult, { ok: true }> => r.ok,
-      );
-      const errRows = res.results.filter((r) => !r.ok);
+      if (errors.length) toast(errors.join(' '));
+      setPreviews(nextPreviews);
+      setLastResults([]);
+      const defaultChecked = new Set<string>();
+      for (const p of nextPreviews) {
+        for (const item of p.items) {
+          if (item.status === 'new' || item.status === 'update') {
+            defaultChecked.add(`${p.accountKey}::${item.externalId}`);
+          }
+        }
+      }
+      setSelectedIds(defaultChecked);
+    });
+  };
+
+  const handleSyncAll = (mode: 'eod' | 'live') => {
+    loadPreview(
+      accounts.map((a) => a.key),
+      mode,
+    );
+  };
+
+  const handleSyncOne = (accountKey: string, mode: 'eod' | 'live') => {
+    loadPreview([accountKey], mode);
+  };
+
+  const handleApproveImport = () => {
+    if (pending || !previews.length) return;
+    start(async () => {
+      const okRows: Extract<DhanSyncResult, { ok: true }>[] = [];
+      const errMsgs: string[] = [];
+      for (const p of previews) {
+        const approvedExternalIds = p.items
+          .filter((item) => selectedIds.has(`${p.accountKey}::${item.externalId}`))
+          .map((item) => item.externalId);
+        if (!approvedExternalIds.length) continue;
+        const res = await syncDhanAccount({
+          accountKey: p.accountKey,
+          mode: p.mode,
+          fromDate: p.fromDate,
+          toDate: p.toDate,
+          approvedExternalIds,
+        });
+        if (res.ok) okRows.push(res);
+        else errMsgs.push(`${p.accountKey}: ${res.message}`);
+      }
       setLastResults(okRows);
-      if (errRows.length) {
-        toast(errRows.map((e) => e.message).join(' '));
+      setPreviews([]);
+      setSelectedIds(new Set());
+      if (errMsgs.length) {
+        toast(errMsgs.join(' '));
       } else {
         const totalImp = okRows.reduce((s, r) => s + r.imported, 0);
         const totalUpd = okRows.reduce((s, r) => s + r.updated, 0);
-        toast(`Dhan ${mode.toUpperCase()} sync done: ${totalImp} imported, ${totalUpd} updated`);
+        toast(`Approved & imported: ${totalImp} new, ${totalUpd} updated`);
       }
       router.refresh();
     });
   };
 
-  const handleSyncOne = (accountKey: string, mode: 'eod' | 'live') => {
-    if (pending) return;
-    start(async () => {
-      const res = await syncDhanAccount({
-        accountKey,
-        mode,
-        ...(mode === 'eod' ? rangeOpts() : {}),
-      });
-      if (!res.ok) {
-        toast(res.message);
-        return;
-      }
-      setLastResults([res]);
-      toast(
-        `${accountKey} (${mode.toUpperCase()}): ${res.imported} imported, ${res.updated} updated`,
-      );
-      router.refresh();
+  const toggleItem = (accountKey: string, externalId: string) => {
+    const key = `${accountKey}::${externalId}`;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
   };
 
@@ -201,8 +246,7 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
       )}
 
       <p className="muted">
-        EOD sync pulls settled trade history with exact statutory charges. Live trades show today&rsquo;s
-        fills with ₹0 fees until settled EOD.
+        Fetching trades only previews changes—nothing is saved until you review and approve below.
       </p>
 
       <div className={styles.accountList}>
@@ -255,6 +299,121 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
           </div>
         ))}
       </div>
+
+      {previews.length > 0 && (
+        <div className={styles.summaryBox}>
+          {previews.map((p) => {
+            const newCount = p.items.filter((i) => i.status === 'new').length;
+            const updCount = p.items.filter((i) => i.status === 'update').length;
+            const skipCount = p.items.filter(
+              (i) => i.status === 'skip_duplicate' || i.status === 'skip_oversell',
+            ).length;
+            const statusLabel = (item: DhanPreviewItem) => {
+              if (item.status === 'new') return item.assetAction === 'create' ? 'New (+asset)' : 'New';
+              if (item.status === 'update') return 'Update';
+              return item.reason ?? 'Skipped';
+            };
+            return (
+              <div key={p.accountKey} className={styles.panel}>
+                <div className={styles.topBar}>
+                  <strong>
+                    Preview: {p.accountKey} ({p.mode.toUpperCase()}, {p.fromDate} to {p.toDate})
+                  </strong>
+                  <span className="muted">
+                    {newCount} new, {updCount} updates, {skipCount} skipped
+                  </span>
+                </div>
+                {p.warnings.length > 0 && (
+                  <ul className={styles.warnings}>
+                    {p.warnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+                {p.items.length === 0 ? (
+                  <p className="muted">No trades found in this range.</p>
+                ) : (
+                  <div className={styles.tableWrap}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Approve</th>
+                          <th>Date</th>
+                          <th>Symbol</th>
+                          <th>Action</th>
+                          <th className={styles.num}>Qty</th>
+                          <th className={styles.num}>Price</th>
+                          <th className={styles.num}>Fees</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {p.items.map((item) => {
+                          const actionable = item.status === 'new' || item.status === 'update';
+                          const checked = selectedIds.has(`${p.accountKey}::${item.externalId}`);
+                          return (
+                            <tr key={item.externalId}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  disabled={!actionable || pending}
+                                  checked={checked}
+                                  onChange={() => toggleItem(p.accountKey, item.externalId)}
+                                  aria-label={`Approve ${item.symbol} on ${item.date}`}
+                                />
+                              </td>
+                              <td>{formatDate(item.date)}</td>
+                              <td>
+                                {item.symbol}{' '}
+                                <span className="muted">({item.productType})</span>
+                              </td>
+                              <td>{item.action}</td>
+                              <td className={styles.num}>{item.units}</td>
+                              <td className={styles.num}>{item.price}</td>
+                              <td className={styles.num}>{formatAmount(item.fees, 2)}</td>
+                              <td
+                                className={
+                                  actionable
+                                    ? styles.ok
+                                    : item.status === 'skip_oversell'
+                                      ? styles.bad
+                                      : 'muted'
+                                }
+                              >
+                                {statusLabel(item)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className={styles.topBar}>
+            <Button
+              type="button"
+              variant="primary"
+              aria-disabled={pending || selectedIds.size === 0}
+              onClick={handleApproveImport}
+            >
+              {pending ? 'Importing…' : `Approve & import selected (${selectedIds.size})`}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setPreviews([]);
+                setSelectedIds(new Set());
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
 
       {lastResults.length > 0 && (
         <div className={styles.summaryBox} role="status">

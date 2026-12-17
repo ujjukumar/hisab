@@ -60,6 +60,38 @@ export type DhanHoldingDiff = {
   status: 'match' | 'mismatch' | 'missing_in_hisaab' | 'missing_in_dhan';
 };
 
+export type DhanPreviewItem = {
+  externalId: string;
+  accountKey: string;
+  date: IsoDate;
+  symbol: string;
+  isin: string | null;
+  assetAction: 'create' | 'existing';
+  action: 'buy' | 'sell' | 'intraday';
+  units: string;
+  price: string;
+  sellPrice: string | null;
+  amount: number;
+  fees: number;
+  productType: string;
+  exchangeSegment: string;
+  syncStatus: 'provisional' | 'settled';
+  status: 'new' | 'update' | 'skip_duplicate' | 'skip_oversell';
+  reason: string | null;
+};
+
+export type DhanPreviewResult =
+  | {
+      ok: true;
+      accountKey: string;
+      mode: SyncMode;
+      fromDate: IsoDate;
+      toDate: IsoDate;
+      items: DhanPreviewItem[];
+      warnings: string[];
+    }
+  | ActionFailure;
+
 export type DhanReconcileResult =
   | { ok: true; accountKey: string; items: DhanHoldingDiff[] }
   | ActionFailure;
@@ -124,11 +156,245 @@ export async function getDhanSyncStatus(): Promise<
   return { ok: true, accounts };
 }
 
+async function fetchAndMapForAccount(
+  account: DhanAccountConfig,
+  mode: SyncMode,
+  fromDateArg?: string,
+  toDateArg?: string,
+) {
+  const toDate: IsoDate =
+    toDateArg && isValidDate(toDateArg) ? toDateArg : today();
+  const prevSynced = latestSuccessfulEodDate(account.key);
+  const defaultFrom = prevSynced ? addDays(prevSynced, -3) : addDays(toDate, -90);
+  const fromDate: IsoDate =
+    mode === 'live'
+      ? today()
+      : fromDateArg && isValidDate(fromDateArg)
+        ? fromDateArg
+        : defaultFrom;
+
+  let rawTrades =
+    mode === 'live'
+      ? await getDhanTodayTrades(account)
+      : await getDhanTradeHistory(account, fromDate, toDate);
+
+  if (mode === 'live' && rawTrades.some((t) => !t.isin)) {
+    try {
+      const holdings = await getDhanHoldings(account);
+      const isinBySecId = new Map<string, string>();
+      const isinBySym = new Map<string, string>();
+      for (const h of holdings) {
+        if (!h.isin) continue;
+        isinBySecId.set(h.securityId, h.isin);
+        isinBySym.set(h.tradingSymbol.trim().toUpperCase(), h.isin);
+      }
+      rawTrades = rawTrades.map((t) => {
+        if (t.isin) return t;
+        const sym = (t.tradingSymbol ?? '').trim().toUpperCase();
+        const matchedIsin = isinBySecId.get(t.securityId) ?? (sym ? isinBySym.get(sym) : undefined);
+        return matchedIsin ? { ...t, isin: matchedIsin } : t;
+      });
+    } catch {
+      // Non-fatal: fall back to tradingSymbol matching
+    }
+  }
+
+  const profileAssets = db
+    .select()
+    .from(assets)
+    .where(eq(assets.profileId, account.profileId))
+    .all() as Asset[];
+  const existingHeld = new Map<string, Decimal>();
+  for (const a of profileAssets) {
+    if (a.type !== 'fno') continue;
+    const txns = db
+      .select()
+      .from(investmentTransactions)
+      .where(eq(investmentTransactions.assetId, a.id))
+      .all();
+    const held = computeExistingHeldUnits(txns, new Set());
+    if (a.symbol) existingHeld.set(a.symbol.trim().toUpperCase(), held);
+  }
+
+  const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
+  return { fromDate, toDate, prevSynced, profileAssets, mapped };
+}
+
+function findMatchingAsset(profileAssets: readonly Asset[], trade: DhanPreviewItem | { symbol: string; isin: string | null; exchangeSegment: string }): Asset | undefined {
+  const isFno = trade.exchangeSegment.toUpperCase().includes('FNO');
+  const sym = trade.symbol.trim().toUpperCase();
+  const isin = (trade.isin ?? '').trim().toUpperCase();
+  if (isFno) {
+    return profileAssets.find((a) => a.type === 'fno' && (a.symbol ?? '').trim().toUpperCase() === sym);
+  }
+  if (isin) {
+    const byIsin = profileAssets.find((a) => (a.symbol ?? '').trim().toUpperCase() === isin);
+    if (byIsin) return byIsin;
+  }
+  return sym ? profileAssets.find((a) => (a.symbol ?? '').trim().toUpperCase() === sym) : undefined;
+}
+
+/**
+ * Read-only preview of Dhan trades: inspects what would be imported, updated, or skipped
+ * without modifying any assets, transactions, or sync state in SQLite.
+ */
+export async function previewDhanSync(input: {
+  accountKey: string;
+  mode?: SyncMode;
+  fromDate?: string;
+  toDate?: string;
+}): Promise<DhanPreviewResult> {
+  try {
+    await requireProfileAccess({ write: false });
+  } catch (error) {
+    if (error instanceof AuthError) return failed(error.message);
+    throw error;
+  }
+
+  let account: DhanAccountConfig | undefined;
+  try {
+    account = getDhanAccounts().find((a) => a.key === input.accountKey);
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : 'Invalid Dhan configuration.');
+  }
+  if (!account) return failed(`Dhan account "${input.accountKey}" is not configured.`);
+
+  const mode = input.mode ?? 'eod';
+  try {
+    const { fromDate, toDate, profileAssets, mapped } = await fetchAndMapForAccount(
+      account,
+      mode,
+      input.fromDate,
+      input.toDate,
+    );
+
+    const warnings = [...mapped.warnings];
+    const items: DhanPreviewItem[] = [];
+
+    // Group mapped rows by existing asset (or virtual key for new assets)
+    const byAssetKey = new Map<string, { existingAsset?: Asset; rows: typeof mapped.rows }>();
+    for (const row of mapped.rows) {
+      const sym = (row.assetKeyTrade.customSymbol || row.assetKeyTrade.tradingSymbol || row.assetKeyTrade.securityId).trim();
+      const isin = (row.assetKeyTrade.isin ?? '').trim().toUpperCase() || null;
+      const existingAsset = findMatchingAsset(profileAssets, {
+        symbol: sym,
+        isin,
+        exchangeSegment: row.exchangeSegment,
+      });
+      const key = existingAsset ? `id:${existingAsset.id}` : `new:${isin ?? sym.toUpperCase()}`;
+      const bucket = byAssetKey.get(key) ?? { existingAsset, rows: [] };
+      bucket.rows.push(row);
+      byAssetKey.set(key, bucket);
+    }
+
+    for (const { existingAsset, rows: assetRows } of byAssetKey.values()) {
+      const existingTxns = existingAsset
+        ? db
+            .select()
+            .from(investmentTransactions)
+            .where(eq(investmentTransactions.assetId, existingAsset.id))
+            .all()
+        : [];
+      const incomingIds = new Set(assetRows.map((r) => r.externalId));
+      let runningHeld = computeExistingHeldUnits(existingTxns, incomingIds);
+      const existingByExt = new Map(
+        existingTxns
+          .filter((t) => t.source === 'dhan' && t.externalId)
+          .map((t) => [t.externalId!, t]),
+      );
+      const matchedNonDhanIds = new Set<number>();
+
+      const sorted = [...assetRows].sort((a, b) => a.date.localeCompare(b.date));
+      for (const r of sorted) {
+        const sym = (r.assetKeyTrade.customSymbol || r.assetKeyTrade.tradingSymbol || r.assetKeyTrade.securityId).trim();
+        const isin = (r.assetKeyTrade.isin ?? '').trim().toUpperCase() || null;
+        const baseItem: Omit<DhanPreviewItem, 'status' | 'reason'> = {
+          externalId: r.externalId,
+          accountKey: account.key,
+          date: r.date,
+          symbol: sym,
+          isin,
+          assetAction: existingAsset ? 'existing' : 'create',
+          action: r.action,
+          units: r.units,
+          price: r.price,
+          sellPrice: r.sellPrice,
+          amount: r.amount,
+          fees: r.fees,
+          productType: r.productType,
+          exchangeSegment: r.exchangeSegment,
+          syncStatus: r.syncStatus,
+        };
+
+        const existing = existingByExt.get(r.externalId);
+        if (!existing) {
+          const incomingUnits = new Decimal(r.units);
+          const dupNonDhan = existingTxns.find(
+            (t) =>
+              t.source !== 'dhan' &&
+              !matchedNonDhanIds.has(t.id) &&
+              t.date === r.date &&
+              t.action === r.action &&
+              t.units !== null &&
+              new Decimal(t.units).eq(incomingUnits),
+          );
+          if (dupNonDhan) {
+            matchedNonDhanIds.add(dupNonDhan.id);
+            items.push({
+              ...baseItem,
+              status: 'skip_duplicate',
+              reason: 'Matches existing Value Research / manual trade',
+            });
+            continue;
+          }
+        }
+
+        if (r.action === 'buy') {
+          runningHeld = runningHeld.plus(r.units);
+        } else if (r.action === 'sell') {
+          const sellQty = new Decimal(r.units);
+          if (sellQty.gt(runningHeld)) {
+            items.push({
+              ...baseItem,
+              status: 'skip_oversell',
+              reason: `Only ${runningHeld.toFixed()} held in Hisaab`,
+            });
+            continue;
+          }
+          runningHeld = runningHeld.minus(sellQty);
+        }
+
+        if (!existing) {
+          items.push({ ...baseItem, status: 'new', reason: null });
+        } else if (mode === 'eod' || existing.syncStatus === 'provisional') {
+          items.push({
+            ...baseItem,
+            status: 'update',
+            reason: existing.syncStatus === 'provisional' ? 'Settle provisional trade' : 'Update existing Dhan order',
+          });
+        } else {
+          items.push({
+            ...baseItem,
+            status: 'skip_duplicate',
+            reason: 'Already settled in Hisaab',
+          });
+        }
+      }
+    }
+
+    items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.symbol.localeCompare(b.symbol)));
+    return { ok: true, accountKey: account.key, mode, fromDate, toDate, items, warnings };
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : 'Failed to preview Dhan trades.');
+  }
+}
+
 async function runSyncForAccount(
   account: DhanAccountConfig,
   mode: SyncMode,
   fromDateArg?: string,
   toDateArg?: string,
+  approvedExternalIds?: ReadonlySet<string>,
 ): Promise<DhanSyncResult> {
   const toDate: IsoDate =
     toDateArg && isValidDate(toDateArg) ? toDateArg : today();
@@ -188,6 +454,9 @@ async function runSyncForAccount(
     }
 
     const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
+    if (approvedExternalIds) {
+      mapped.rows = mapped.rows.filter((r) => approvedExternalIds.has(r.externalId));
+    }
     const warnings = [...mapped.warnings];
     let imported = 0;
     let updated = 0;
@@ -367,6 +636,7 @@ export async function syncDhanAccount(input: {
   mode?: SyncMode;
   fromDate?: string;
   toDate?: string;
+  approvedExternalIds?: string[];
 }): Promise<DhanSyncResult> {
   try {
     await requireProfileAccess({ write: true });
@@ -383,7 +653,8 @@ export async function syncDhanAccount(input: {
   }
   if (!account) return failed(`Dhan account "${input.accountKey}" is not configured.`);
 
-  return runSyncForAccount(account, input.mode ?? 'eod', input.fromDate, input.toDate);
+  const approvedSet = input.approvedExternalIds ? new Set(input.approvedExternalIds) : undefined;
+  return runSyncForAccount(account, input.mode ?? 'eod', input.fromDate, input.toDate, approvedSet);
 }
 
 export async function syncAllDhanAccounts(input?: {
