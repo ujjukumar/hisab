@@ -1,6 +1,6 @@
 'use server';
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { Decimal } from 'decimal.js';
 import { revalidatePath } from 'next/cache';
 import { AuthError, requireProfileAccess } from '@/lib/auth/session';
@@ -19,18 +19,23 @@ import { resolveOrCreateAsset } from '@/lib/brokers/dhan/assetResolver';
 import {
   computeExistingHeldUnits,
   mapDhanTrades,
+  type MappedInvestmentTxn,
   type SyncMode,
 } from '@/lib/brokers/dhan/mapper';
 import { db } from '@/lib/db/client';
+import type { Db } from '@/lib/db/connect';
 import {
+  accounts,
   assets,
   brokerSyncRuns,
   investmentTransactions,
+  transactions,
   type Asset,
   type BrokerSyncRun,
 } from '@/lib/db/schema';
+import { ACTION_LABELS } from '@/lib/domain/assets';
 import { addDays, isValidDate, today, type IsoDate } from '@/lib/domain/dates';
-import { computeHolding, type HoldingTxn } from '@/lib/domain/holdings';
+import { computeHolding, linkedMoneyRow, type HoldingTxn } from '@/lib/domain/holdings';
 import { failed, type ActionFailure } from '@/lib/validation/money';
 
 export type DhanAccountStatus = DhanAccountSummary & {
@@ -98,9 +103,119 @@ export type DhanReconcileResult =
 
 function revalidate() {
   revalidatePath('/investments', 'layout');
+  revalidatePath('/money', 'layout');
   revalidatePath('/reports');
   revalidatePath('/settings');
   revalidatePath('/');
+}
+
+function findDhanWalletAccountId(tx: Db, profileId: number): number | null {
+  const profileAccounts = tx
+    .select({
+      id: accounts.id,
+      name: accounts.name,
+      type: accounts.type,
+      archived: accounts.archived,
+    })
+    .from(accounts)
+    .where(and(eq(accounts.profileId, profileId), eq(accounts.archived, 0)))
+    .orderBy(asc(accounts.sortOrder), asc(accounts.id))
+    .all();
+
+  const exactWallet = profileAccounts.find(
+    (a) => a.name.trim().toLowerCase() === 'dhan wallet',
+  );
+  if (exactWallet) return exactWallet.id;
+
+  const fallbackWallet = profileAccounts.find(
+    (a) => a.type === 'wallet' && a.name.trim().toLowerCase() === 'dhan',
+  );
+  return fallbackWallet?.id ?? null;
+}
+
+function resolveSyncAccountId(
+  tx: Db,
+  profileId: number,
+  accountIdArg?: number | null,
+): { accountId: number | null; warning: string | null } {
+  if (accountIdArg === null) return { accountId: null, warning: null };
+  if (typeof accountIdArg === 'number') {
+    const owned = tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.id, accountIdArg), eq(accounts.profileId, profileId)))
+      .get();
+    if (!owned) {
+      throw new Error('That Money account no longer exists. Choose another.');
+    }
+    return { accountId: owned.id, warning: null };
+  }
+  const walletId = findDhanWalletAccountId(tx, profileId);
+  if (!walletId) {
+    return {
+      accountId: null,
+      warning:
+        'No "Dhan Wallet" account found in Money for this profile — transactions imported without a linked account.',
+    };
+  }
+  return { accountId: walletId, warning: null };
+}
+
+function upsertLinkedMoneyTxn(
+  tx: Db,
+  profileId: number,
+  invId: number,
+  assetName: string,
+  r: Pick<MappedInvestmentTxn, 'date' | 'action' | 'amount' | 'fees' | 'note'>,
+  linkedAccountId: number | null,
+  actionChanged: boolean,
+  nowIso: string,
+): void {
+  const linked = tx
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.investmentTxnId, invId), eq(transactions.profileId, profileId)))
+    .get();
+
+  const targetAccountId = linked
+    ? (linked.accountId ?? linked.toAccountId ?? linkedAccountId)
+    : linkedAccountId;
+  if (!targetAccountId) return;
+
+  const moneyRow = linkedMoneyRow(r, targetAccountId, linked?.categoryId ?? null);
+  if (moneyRow.amount <= 0) {
+    if (linked) {
+      tx.delete(transactions)
+        .where(and(eq(transactions.id, linked.id), eq(transactions.profileId, profileId)))
+        .run();
+    }
+    return;
+  }
+
+  const description = `${ACTION_LABELS[r.action]}, ${assetName}`;
+  if (linked) {
+    tx.update(transactions)
+      .set({
+        ...moneyRow,
+        date: r.date,
+        description: actionChanged ? description : linked.description,
+        note: r.note,
+        updatedAt: nowIso,
+      })
+      .where(and(eq(transactions.id, linked.id), eq(transactions.profileId, profileId)))
+      .run();
+  } else {
+    tx.insert(transactions)
+      .values({
+        profileId,
+        ...moneyRow,
+        date: r.date,
+        description,
+        note: r.note,
+        investmentTxnId: invId,
+      })
+      .run();
+  }
 }
 
 function latestSuccessfulEodDate(accountKey: string): IsoDate | null {
@@ -220,18 +335,28 @@ async function fetchAndMapForAccount(
   return { fromDate, toDate, prevSynced, profileAssets, mapped };
 }
 
-function findMatchingAsset(profileAssets: readonly Asset[], trade: DhanPreviewItem | { symbol: string; isin: string | null; exchangeSegment: string }): Asset | undefined {
+function findMatchingAsset(
+  profileAssets: readonly Asset[],
+  trade: { symbol: string; tradingSymbol?: string; isin: string | null; exchangeSegment: string },
+): Asset | undefined {
   const isFno = trade.exchangeSegment.toUpperCase().includes('FNO');
-  const sym = trade.symbol.trim().toUpperCase();
+  const sym = (trade.tradingSymbol ?? trade.symbol).trim().toUpperCase();
   const isin = (trade.isin ?? '').trim().toUpperCase();
   if (isFno) {
-    return profileAssets.find((a) => a.type === 'fno' && (a.symbol ?? '').trim().toUpperCase() === sym);
+    const fnoSym = trade.symbol.trim().toUpperCase();
+    return profileAssets.find((a) => a.type === 'fno' && (a.symbol ?? '').trim().toUpperCase() === fnoSym);
   }
   if (isin) {
     const byIsin = profileAssets.find((a) => (a.symbol ?? '').trim().toUpperCase() === isin);
     if (byIsin) return byIsin;
   }
-  return sym ? profileAssets.find((a) => (a.symbol ?? '').trim().toUpperCase() === sym) : undefined;
+  return sym
+    ? profileAssets.find(
+        (a) =>
+          (a.symbol ?? '').trim().toUpperCase() === sym ||
+          (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === sym),
+      )
+    : undefined;
 }
 
 /**
@@ -275,9 +400,11 @@ export async function previewDhanSync(input: {
     const byAssetKey = new Map<string, { existingAsset?: Asset; rows: typeof mapped.rows }>();
     for (const row of mapped.rows) {
       const sym = (row.assetKeyTrade.customSymbol || row.assetKeyTrade.tradingSymbol || row.assetKeyTrade.securityId).trim();
+      const tradingSym = (row.assetKeyTrade.tradingSymbol ?? '').trim();
       const isin = (row.assetKeyTrade.isin ?? '').trim().toUpperCase() || null;
       const existingAsset = findMatchingAsset(profileAssets, {
         symbol: sym,
+        tradingSymbol: tradingSym || undefined,
         isin,
         exchangeSegment: row.exchangeSegment,
       });
@@ -398,6 +525,7 @@ async function runSyncForAccount(
   fromDateArg?: string,
   toDateArg?: string,
   approvedExternalIds?: ReadonlySet<string>,
+  linkedAccountIdArg?: number | null,
 ): Promise<DhanSyncResult> {
   const toDate: IsoDate =
     toDateArg && isValidDate(toDateArg) ? toDateArg : today();
@@ -467,19 +595,27 @@ async function runSyncForAccount(
     let assetsCreated = 0;
 
     db.transaction((tx) => {
+      const txDb = tx as unknown as Db;
+      const { accountId: linkedAccountId, warning: accountWarning } = resolveSyncAccountId(
+        txDb,
+        account.profileId,
+        linkedAccountIdArg,
+      );
+      if (accountWarning) warnings.push(accountWarning);
+
       // Group mapped rows by resolved assetId to enforce OversellError safety chronologically
-      const byAsset = new Map<number, typeof mapped.rows>();
+      const byAsset = new Map<number, { assetName: string; rows: typeof mapped.rows }>();
       for (const row of mapped.rows) {
-        const resolved = resolveOrCreateAsset(tx as unknown as typeof db, account.profileId, row.assetKeyTrade, row.date);
+        const resolved = resolveOrCreateAsset(txDb, account.profileId, row.assetKeyTrade, row.date);
         if (resolved.created) assetsCreated++;
-        const list = byAsset.get(resolved.assetId) ?? [];
-        list.push(row);
-        byAsset.set(resolved.assetId, list);
+        const bucket = byAsset.get(resolved.assetId) ?? { assetName: resolved.assetName, rows: [] };
+        bucket.rows.push(row);
+        byAsset.set(resolved.assetId, bucket);
       }
 
       const nowIso = new Date().toISOString();
 
-      for (const [assetId, assetRows] of byAsset) {
+      for (const [assetId, { assetName, rows: assetRows }] of byAsset) {
         const existingTxns = tx
           .select()
           .from(investmentTransactions)
@@ -497,9 +633,9 @@ async function runSyncForAccount(
         const matchedNonDhanIds = new Set<number>();
 
         const ACTION_ORDER = { buy: 0, intraday: 1, sell: 2 } as const;
-      const sorted = [...assetRows].sort((a, b) =>
-        a.date < b.date ? -1 : a.date > b.date ? 1 : ACTION_ORDER[a.action] - ACTION_ORDER[b.action],
-      );
+        const sorted = [...assetRows].sort((a, b) =>
+          a.date < b.date ? -1 : a.date > b.date ? 1 : ACTION_ORDER[a.action] - ACTION_ORDER[b.action],
+        );
         for (const r of sorted) {
           const existing = existingByExt.get(r.externalId);
           // Skip if an identical manual / Value Research transaction already exists on this date
@@ -537,7 +673,8 @@ async function runSyncForAccount(
           }
 
           if (!existing) {
-            tx.insert(investmentTransactions)
+            const inserted = tx
+              .insert(investmentTransactions)
               .values({
                 profileId: account.profileId,
                 assetId,
@@ -555,7 +692,20 @@ async function runSyncForAccount(
                 productType: r.productType,
                 exchangeSegment: r.exchangeSegment,
               })
-              .run();
+              .returning({ id: investmentTransactions.id })
+              .get();
+            if (linkedAccountId !== null) {
+              upsertLinkedMoneyTxn(
+                txDb,
+                account.profileId,
+                inserted.id,
+                assetName,
+                r,
+                linkedAccountId,
+                true,
+                nowIso,
+              );
+            }
             imported++;
           } else if (mode === 'eod' || existing.syncStatus === 'provisional') {
             tx.update(investmentTransactions)
@@ -575,6 +725,16 @@ async function runSyncForAccount(
               })
               .where(eq(investmentTransactions.id, existing.id))
               .run();
+            upsertLinkedMoneyTxn(
+              txDb,
+              account.profileId,
+              existing.id,
+              assetName,
+              r,
+              linkedAccountId,
+              existing.action !== r.action,
+              nowIso,
+            );
             updated++;
           } else {
             skipped++;
@@ -643,6 +803,7 @@ export async function syncDhanAccount(input: {
   fromDate?: string;
   toDate?: string;
   approvedExternalIds?: string[];
+  accountId?: number | null;
 }): Promise<DhanSyncResult> {
   try {
     await requireProfileAccess({ write: true });
@@ -660,7 +821,14 @@ export async function syncDhanAccount(input: {
   if (!account) return failed(`Dhan account "${input.accountKey}" is not configured.`);
 
   const approvedSet = input.approvedExternalIds ? new Set(input.approvedExternalIds) : undefined;
-  return runSyncForAccount(account, input.mode ?? 'eod', input.fromDate, input.toDate, approvedSet);
+  return runSyncForAccount(
+    account,
+    input.mode ?? 'eod',
+    input.fromDate,
+    input.toDate,
+    approvedSet,
+    input.accountId,
+  );
 }
 
 export async function syncAllDhanAccounts(input?: {

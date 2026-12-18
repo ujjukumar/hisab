@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/Button/Button';
+import { SelectField } from '@/components/Field/Field';
 import { useToast } from '@/components/Toast/Toast';
 import {
   clearDhanSyncedTrades,
@@ -21,17 +22,31 @@ import styles from './DhanSyncPanel.module.css';
 
 type Props = {
   accounts: DhanAccountStatus[];
+  moneyAccounts?: { id: number; name: string }[];
   profileNames: Record<number, string>;
   upstoxConfigured: boolean;
 };
 
-export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Props) {
+function defaultDhanWalletId(moneyAccounts: { id: number; name: string }[]): string {
+  const exact = moneyAccounts.find((a) => a.name.trim().toLowerCase() === 'dhan wallet');
+  if (exact) return String(exact.id);
+  const fallback = moneyAccounts.find((a) => a.name.trim().toLowerCase() === 'dhan');
+  return fallback ? String(fallback.id) : '';
+}
+
+export function DhanSyncPanel({
+  accounts,
+  moneyAccounts = [],
+  profileNames,
+  upstoxConfigured,
+}: Props) {
   const toast = useToast();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [showDates, setShowDates] = useState(false);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [linkedAccountId, setLinkedAccountId] = useState(() => defaultDhanWalletId(moneyAccounts));
   const [lastResults, setLastResults] = useState<Extract<DhanSyncResult, { ok: true }>[]>([]);
   const [previews, setPreviews] = useState<Extract<DhanPreviewResult, { ok: true }>[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -113,6 +128,9 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
           fromDate: p.fromDate,
           toDate: p.toDate,
           approvedExternalIds,
+          ...(moneyAccounts.length > 0
+            ? { accountId: linkedAccountId ? Number(linkedAccountId) : null }
+            : {}),
         });
         if (res.ok) okRows.push(res);
         else errMsgs.push(`${p.accountKey}: ${res.message}`);
@@ -393,6 +411,21 @@ export function DhanSyncPanel({ accounts, profileNames, upstoxConfigured }: Prop
             );
           })}
           <div className={styles.topBar}>
+            {moneyAccounts.length > 0 && (
+              <SelectField
+                label="Link to Money account"
+                name="dhanAccountId"
+                value={linkedAccountId}
+                onChange={(e) => setLinkedAccountId(e.currentTarget.value)}
+              >
+                <option value="">Don&rsquo;t link</option>
+                {moneyAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
             <Button
               type="button"
               variant="primary"

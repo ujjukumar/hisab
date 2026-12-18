@@ -42,6 +42,7 @@ function inferEquityClass(type: 'etf' | 'stock', symbol: string, name: string): 
 
 export type ResolvedAssetResult = {
   assetId: number;
+  assetName: string;
   created: boolean;
 };
 
@@ -74,7 +75,7 @@ export function resolveOrCreateAsset(
       (a) => a.type === 'fno' && (a.symbol ?? '').trim().toUpperCase() === fnoKey,
     );
     if (matched) {
-      return { assetId: matched.id, created: false };
+      return { assetId: matched.id, assetName: matched.name, created: false };
     }
     const inserted = tx
       .insert(assets)
@@ -87,12 +88,12 @@ export function resolveOrCreateAsset(
         symbol: fnoKey,
         navStartDate: null,
       })
-      .returning({ id: assets.id })
+      .returning({ id: assets.id, name: assets.name })
       .get();
-    return { assetId: inserted.id, created: true };
+    return { assetId: inserted.id, assetName: inserted.name, created: true };
   }
 
-  // Equity / ETF: match by ISIN first, then case-insensitive tradingSymbol
+  // Equity / ETF: match by ISIN first, then case-insensitive tradingSymbol (or unnamed-symbol asset by name)
   const byIsin = isin
     ? existingRows.find((a) => (a.symbol ?? '').trim().toUpperCase() === isin)
     : undefined;
@@ -103,11 +104,15 @@ export function resolveOrCreateAsset(
         .where(eq(assets.id, byIsin.id))
         .run();
     }
-    return { assetId: byIsin.id, created: false };
+    return { assetId: byIsin.id, assetName: byIsin.name, created: false };
   }
 
   const bySym = tradingSym
-    ? existingRows.find((a) => (a.symbol ?? '').trim().toUpperCase() === tradingSym)
+    ? existingRows.find(
+        (a) =>
+          (a.symbol ?? '').trim().toUpperCase() === tradingSym ||
+          (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === tradingSym),
+      )
     : undefined;
   if (bySym) {
     const updates: Partial<typeof assets.$inferInsert> = {};
@@ -121,7 +126,7 @@ export function resolveOrCreateAsset(
       updates.updatedAt = new Date().toISOString();
       tx.update(assets).set(updates).where(eq(assets.id, bySym.id)).run();
     }
-    return { assetId: bySym.id, created: false };
+    return { assetId: bySym.id, assetName: bySym.name, created: false };
   }
 
   const canonicalSym = isin || tradingSym || trade.securityId;
@@ -138,7 +143,7 @@ export function resolveOrCreateAsset(
       symbol: canonicalSym,
       navStartDate: tradeDate,
     })
-    .returning({ id: assets.id })
+    .returning({ id: assets.id, name: assets.name })
     .get();
-  return { assetId: inserted.id, created: true };
+  return { assetId: inserted.id, assetName: inserted.name, created: true };
 }

@@ -59,6 +59,7 @@ export default async function ImportPage() {
           >
             <DhanSyncPanel
               accounts={dhanAccounts}
+              moneyAccounts={accounts}
               profileNames={profileNames}
               upstoxConfigured={isUpstoxConfigured()}
             />
