@@ -105,6 +105,7 @@ production.
 - [AGENTS.md](AGENTS.md): coding, privacy and design rules.
 - [PLAN.md](PLAN.md): product rules, calculations, settled decisions and backlog.
 - [DESIGN.md](DESIGN.md): the locked visual system.
+- [BROKERS.md](BROKERS.md): Dhan sync/API queries and Upstox live & historical price feeds.
 
 ```
 app/          routes and layouts        lib/db/        schema and migrations

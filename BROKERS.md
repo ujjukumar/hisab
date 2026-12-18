@@ -1,0 +1,81 @@
+# Brokers & Live Market Feeds
+
+Quick reference for interacting with **Dhan** (read-only trade sync, holdings, fund limits, and ledger) and **Upstox** (live & historical stock/ETF prices) in Hisaab.
+
+> Never commit `.env*`, `.cache/`, or `data/`. On `myvm`, Node 24 is at `/home/ujju/.local/opt/node24/bin/node` and the app lives in `/home/ujju/hisaab`.
+
+---
+
+## 1. Dhan Integration
+
+### Configuration & Auth Caching
+- Credentials live in `.env.local` under `DHAN_ACCOUNTS_JSON` (see [.env.example](.env.example)):
+  `[{"key":"personal","profileId":1,"label":"My Dhan","clientId":"...","pin":"...","totpSecret":"BASE32..."}]`
+- `lib/brokers/dhan/auth.ts` (`getDhanAccessToken`) generates JWT access tokens via:
+  `POST https://auth.dhan.co/app/generateAccessToken?dhanClientId=...&pin=...&totp=...`
+  using `lib/brokers/dhan/totp.ts` (retrying `[0, +30s, -30s]` for clock skew).
+- Tokens are cached in `.cache/dhan-tokens.json` (`0600` on Linux) and reused until 30 minutes before JWT expiry (`~24h` TTL). **Avoid calling `generateAccessToken` manually** when a valid cached token exists — Dhan enforces a **2-minute cooldown** between token generation calls.
+
+### Sync & Holdings in Hisaab (`/investments/import`)
+Handled by `lib/actions/dhanSync.ts`, `lib/brokers/dhan/client.ts`, `lib/brokers/dhan/mapper.ts`, and `lib/brokers/dhan/assetResolver.ts`:
+- **Sync EOD**: pulls settled trades (`GET /v2/trades/{fromDate}/{toDate}/{page}`, 90-day chunks) including statutory charges (`brokerageCharges`, `stt`, `sebiTax`, `serviceTax`, `exchangeTransactionCharges`, `stampDuty`) and marks rows `settled`.
+- **Live trades**: pulls today's fills (`GET /v2/trades`) as `provisional` (`₹0` fees) until replaced by settled EOD sync.
+- **Custom date range**: previews matched/new/skipped rows before importing.
+- **Check holdings**: compares Dhan CNC/MTF quantities (`GET /v2/holdings`) with Hisaab holdings.
+- **Dhan Wallet linking**: synced trades default to creating/updating linked cash rows in the profile's unarchived `Dhan Wallet` Money account (adjustable in the UI selector).
+
+### Getting the Latest Info Directly from Dhan API
+Reuse the cached `accessToken` in `.cache/dhan-tokens.json` (`cache[key].accessToken`) and matching `clientId` from `.env.local` (`DHAN_ACCOUNTS_JSON`) with headers:
+- `access-token: <accessToken>`
+- `client-id: <clientId>`
+- `Accept: application/json`
+
+Useful read-only `GET` endpoints on `https://api.dhan.co`:
+| Endpoint | Purpose |
+|---|---|
+| `/v2/profile` | Token validity and enabled segments |
+| `/v2/holdings` | Current demat CNC/MTF holdings |
+| `/v2/trades` | Today's live fills |
+| `/v2/trades/{fromDate}/{toDate}/{page}` | Settled trades (`YYYY-MM-DD`, 0-indexed page) |
+| `/v2/fundlimit` | Wallet cash balance (`sodLimit`, `availabelBalance`, `withdrawableBalance`, `utilizedAmount`) |
+| `/v2/ledger?from-date=YYYY-MM-DD&to-date=YYYY-MM-DD` | Cash payins/payouts, DP/DDPI fees, trade settlements |
+
+Example (run in repo root without printing secrets):
+```bash
+node --input-type=module -e '
+import fs from "node:fs";
+const env = fs.readFileSync(".env.local", "utf8");
+const json = env.match(/^DHAN_ACCOUNTS_JSON=(.+)$/m)[1].replace(/^'\''|'\''$/g, "");
+const acc = JSON.parse(json).find(a => a.key === "personal");
+const tok = JSON.parse(fs.readFileSync(".cache/dhan-tokens.json", "utf8"))[acc.key].accessToken;
+const res = await fetch("https://api.dhan.co/v2/fundlimit", {
+  headers: { "access-token": tok, "client-id": acc.clientId, Accept: "application/json" }
+});
+console.log(await res.json());
+'
+```
+*(If a token is expired or missing from `.cache/dhan-tokens.json`, click **Check holdings** in `/investments/import` once to refresh `.cache/dhan-tokens.json` safely.)*
+
+---
+
+## 2. Upstox Live & Historical Price Integration
+
+### Configuration & Scope
+- Configured via `UPSTOX_ANALYTICS_TOKEN` in `.env.local` (read-only Analytics token; status shown under **Settings → Broker & market feeds**).
+- **Stocks & ETFs** (`type` = `stock` or `etf`, `valuation = 'units'`): use **Upstox V3** when `UPSTOX_ANALYTICS_TOKEN` is set (skipping NSE/BSE bhavcopy downloads), supporting both ISINs (`IN...`) and non-ISIN trading symbols (`lib/domain/priceFeeds.ts`, `lib/actions/priceDownloads.ts`). Falls back to NSE/BSE bhavcopy only when Upstox is unconfigured.
+- **Mutual funds** (`type` = `mutual_fund`): always continue using **AMFI NAV files** (`NAVAll.txt` / AMFI history), since Upstox does not provide mutual fund NAVs.
+
+### How `lib/feeds/upstox.ts` Works
+- **Instrument resolution (`resolveInstrumentKeys`)**:
+  - ISINs resolve to `NSE_EQ|<ISIN>`; unmatched ISINs in `fetchUpstoxLtp` automatically retry on `BSE_EQ|<ISIN>`.
+  - Trading symbols (without ISINs) resolve from `.cache/upstox-instruments-YYYY-MM-DD.json`, built once per IST day by pruning `NSE.json.gz` (`NSE_EQ`, `NSE_FO`, `NSE_INDEX`) and `BSE.json.gz` (`BSE_EQ`, `BSE_FO`, `BSE_INDEX`).
+- **Latest prices (`fetchUpstoxLtp`)**:
+  - `GET https://api.upstox.com/v3/market-quote/ltp?instrument_key=...` (`Authorization: Bearer <token>`, batched up to `500` keys).
+- **Historical daily closes (`fetchUpstoxDailyHistory` / `backfillUpstoxHistory`)**:
+  - `GET https://api.upstox.com/v3/historical-candle/{encodedInstrumentKey}/days/1/{toDate}/{fromDate}` (chunked in `365`-day windows, timestamps converted to IST `YYYY-MM-DD`).
+  - Backfill fetches from each stock/ETF's first buy date (`MIN(buy.date)`) up to yesterday and never overwrites existing prices.
+
+### Triggers in the UI (`lib/actions/prices.ts`, `components/Prices/Prices.tsx`)
+- **Update prices now** (`refreshPrices`): updates held mutual funds via AMFI and held stocks/ETFs via Upstox LTP (or bhavcopy if Upstox is off). Also runs once per day automatically on open when *Automatic prices* is enabled.
+- **Live prices (Upstox)** (`refreshUpstoxPrices` in Settings): fast Upstox-only latest quote refresh for held stocks/ETFs.
+- **Backfill Upstox history** (`backfillUpstoxPrices` in Settings, also runs inside **Fetch past prices**): fills missing daily closes from first purchase date via Upstox V3 historical candles.
