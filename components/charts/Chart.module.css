@@ -170,6 +170,23 @@
   color: var(--loss);
 }
 
+.tipRow.tipSub {
+  margin-top: 0;
+  padding-left: var(--space-md);
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+}
+
+.tipRow.tipSub span:first-child {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.tipRow.tipSub .v {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 /* ---------- donut and its legend ---------- */
 .split {
   display: flex;

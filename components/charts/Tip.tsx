@@ -11,6 +11,8 @@ export type TipRowData = {
   value: string;
   tone?: 'pos' | 'neg' | '';
   mask?: boolean;
+  /** A reason or detail row under the row above it. */
+  sub?: boolean;
 };
 
 /** The hover card used by both charts. It flips to the left when it would overflow. */
@@ -31,8 +33,8 @@ export function Tip({ state, boxWidth }: { state: TipState; boxWidth: number }) 
       {state && (
         <>
           <b>{state.title}</b>
-          {state.rows.map((row) => (
-            <TipRow key={row.label} {...row} />
+          {state.rows.map((row, index) => (
+            <TipRow key={`${row.label}-${index}`} {...row} />
           ))}
         </>
       )}
@@ -40,9 +42,9 @@ export function Tip({ state, boxWidth }: { state: TipState; boxWidth: number }) 
   );
 }
 
-function TipRow({ color, label, value, tone, mask = true }: TipRowData) {
+function TipRow({ color, label, value, tone, mask = true, sub }: TipRowData) {
   return (
-    <div className={styles.tipRow}>
+    <div className={sub ? `${styles.tipRow} ${styles.tipSub}` : styles.tipRow}>
       <span>
         {color && <i className="dot" style={{ background: color }} />}
         {label}

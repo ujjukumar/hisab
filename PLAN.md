@@ -111,6 +111,7 @@ Get agreement before changing any of these.
 | Hardening and splits (M3) | 11 Dec 2026 | `proxy.ts` Host/Origin guards, backup throttling and retention, `secure_delete`, IST `today()`, feed/zip byte caps, ESLint `lib/db` boundary, and 3-file splits. |
 | Privacy, a11y and speed (M4) | 11 Dec 2026 | Chart/AT privacy masking, reduced-motion & tablist arrow-key nav, incremental `returnSeries()` sweep (315ms → 15ms p95 @ 8yr), client bundle & `/dev/ui` prod 404 verified. |
 | Auth & multi-profile family | 13 Dec 2026 | Migration 16 (`profile_id` + auth/session/profile tables), `/setup`, `/login`, `proxy.ts`, profile isolation, TopBar switcher, `#profiles` & `#family-members` settings, read-only `/family` combined view & `/api/export/family`, plus `auth:reset-password`. |
+| Exact returns chart | 18 Dec 2026 | Performance chart plots every calendar day instead of sampled dates; tooltip shows exact rupees and why invested changed on that day. |
 
 Owner checks still open: an end-to-end import with a real download and real-account
 balance verification. The SQLite path was tested on Node 26.7, not Node 24.

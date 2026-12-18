@@ -11,6 +11,7 @@ import { investmentPeriodRows, PERIODS } from '@/lib/domain/performance';
 import { totals } from '@/lib/domain/portfolio';
 import {
   benchmarkReturns,
+  investedChanges,
   pickReturnRange,
   RETURN_RANGES,
   returnSeries,
@@ -155,6 +156,7 @@ export default async function OverviewPage({
               ? 'In range'
               : (RETURN_RANGES.find(([key]) => key === range?.range)?.[1] ?? ''),
         benchmarks: benchmarkWorth,
+        investedChanges: investedChanges(scope, points.map((point) => point.date)),
       }
     : undefined;
   const changes = investmentPeriodRows(data, period, date, yearStart);

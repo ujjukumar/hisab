@@ -1,4 +1,4 @@
-import { groupOf, GROUPS, type GroupKey } from './assets';
+import { groupOf, GROUPS, type GroupKey, type InvestmentAction } from './assets';
 import { Decimal } from 'decimal.js';
 import { addDays, addMonths, daysBetween, daysInMonth, isValidDate, makeDate, monthOf, parts, type IsoDate } from './dates';
 import {
@@ -8,6 +8,7 @@ import {
   snapshotHolding,
   stepHolding,
 } from './holdings';
+import type { Paise } from './money';
 import { periodStart } from './performance';
 import { buildPortfolio, type PortfolioData } from './portfolio';
 import { valueOn } from './valuation';
@@ -69,24 +70,17 @@ export type ReturnPoint = {
   groups: Partial<Record<GroupKey, number | null>>;
 };
 
-const CHART_POINTS = 250;
-
-/** Evenly spaced dates for the returns chart, daily for short ranges, plus every transaction date. */
+/** Every calendar day in the range, so points and tooltips line up exactly with each date. */
 export function returnDates(
-  data: Pick<PortfolioData, 'txns'>,
   first: IsoDate,
   to: IsoDate,
   from: IsoDate | null,
 ): IsoDate[] {
   if (first > to) return [];
   const start = from && from > first ? from : first;
-  const step = Math.max(1, Math.ceil(daysBetween(start, to) / CHART_POINTS));
-  const dates = new Set<IsoDate>([start, to]);
-  for (let date = addDays(start, step); date < to; date = addDays(date, step)) dates.add(date);
-  for (const txn of data.txns) {
-    if (txn.date > start && txn.date < to) dates.add(txn.date);
-  }
-  return [...dates].sort();
+  const dates: IsoDate[] = [];
+  for (let date = start; date <= to; date = addDays(date, 1)) dates.push(date);
+  return dates;
 }
 
 /** Gain on starting value and money paid in, using the same cash flows as periodRows. */
@@ -182,7 +176,7 @@ export function returnSeries(data: PortfolioData, to: IsoDate, from: IsoDate | n
     }
   }
 
-  return returnDates(data, first, to, from).map((date) => {
+  return returnDates(first, to, from).map((date) => {
     advanceTo(date, true);
     const groups: Partial<Record<GroupKey, { gain: number; paidIn: number; start: number }>> = {};
     let value = 0;
@@ -231,6 +225,60 @@ export function returnSeries(data: PortfolioData, to: IsoDate, from: IsoDate | n
       ) as ReturnPoint['groups'],
     };
   });
+}
+
+export type InvestedChange = {
+  asset: string;
+  action: InvestmentAction;
+  /** Paise. How much the holding's cost rose or fell with the transaction. */
+  amount: Paise;
+};
+
+/**
+ * Why what the holdings cost changed on each date. Replays each holding's average cost
+ * transaction by transaction, so sale rows show cost removed rather than sale proceeds.
+ * The first date is the chart's baseline and has no reasons.
+ */
+export function investedChanges(
+  data: Pick<PortfolioData, 'assets' | 'txns'>,
+  dates: readonly IsoDate[],
+): InvestedChange[][] {
+  if (dates.length < 2) return dates.map(() => []);
+  const txnsByAsset = new Map<number, PortfolioData['txns']>();
+  for (const txn of data.txns) {
+    const list = txnsByAsset.get(txn.assetId);
+    if (list) list.push(txn);
+    else txnsByAsset.set(txn.assetId, [txn]);
+  }
+  const names = new Map(data.assets.map((asset) => [asset.id, asset.name]));
+  const indexByDate = new Map(dates.map((date, index) => [date, index]));
+  const buckets = dates.map(() => new Map<string, InvestedChange>());
+  const last = dates.at(-1)!;
+
+  for (const [assetId, list] of txnsByAsset) {
+    const asset = names.get(assetId);
+    if (!asset) continue;
+    const state = createHoldingState();
+    for (const txn of [...list].sort(byDateThenId)) {
+      if (txn.date > last) break;
+      const before = state.cost.round().toNumber();
+      stepHolding(state, txn);
+      const amount = state.cost.round().toNumber() - before;
+      const index = indexByDate.get(txn.date);
+      if (index === undefined || index === 0 || amount === 0) continue;
+      const bucket = buckets[index]!;
+      const key = `${assetId}:${txn.action}`;
+      const existing = bucket.get(key);
+      if (existing) existing.amount += amount;
+      else bucket.set(key, { asset, action: txn.action, amount });
+    }
+  }
+
+  return buckets.map((bucket) =>
+    [...bucket.values()]
+      .filter((change) => change.amount !== 0)
+      .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)),
+  );
 }
 
 /** A market index "bought" with the same starting value and on the same capital-flow dates. */

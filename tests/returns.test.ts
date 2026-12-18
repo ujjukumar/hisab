@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GROUPS, type GroupKey } from '@/lib/domain/assets';
 import { buildPortfolio, type PortfolioData } from '@/lib/domain/portfolio';
-import { returnDates, returnSeries } from '@/lib/domain/returns';
+import { investedChanges, returnDates, returnSeries } from '@/lib/domain/returns';
 
 function referenceReturnSeries(data: PortfolioData, to: string, from: string | null) {
   const first = data.txns.reduce<string | null>(
@@ -14,7 +14,7 @@ function referenceReturnSeries(data: PortfolioData, to: string, from: string | n
   const startBooked = new Map(atStart.map((row) => [row.asset.id, row.holding.realised]));
   const startIncome = new Map(atStart.map((row) => [row.asset.id, row.holding.income]));
 
-  return returnDates(data, first, to, from).map((date) => {
+  return returnDates(first, to, from).map((date) => {
     const groups: Partial<Record<GroupKey, { gain: number; paidIn: number; start: number }>> = {};
     let value = 0;
     let invested = 0;
@@ -176,5 +176,20 @@ describe('returnSeries incremental sweep parity', () => {
     expect(returnSeries(data, '2026-04-01', '2024-07-01')).toEqual(
       referenceReturnSeries(data, '2026-04-01', '2024-07-01'),
     );
+
+    const points = returnSeries(data, '2026-04-01', null);
+    const reasons = investedChanges(data, points.map((point) => point.date));
+    expect(points.length).toBeGreaterThan(700);
+    expect(reasons).toHaveLength(points.length);
+    expect(reasons[0]).toEqual([]);
+    for (let index = 1; index < points.length; index++) {
+      expect(reasons[index]!.reduce((sum, change) => sum + change.amount, 0))
+        .toBe(points[index]!.invested - points[index - 1]!.invested);
+    }
+    const on = (date: string) => reasons[points.findIndex((point) => point.date === date)]!;
+    expect(on('2024-06-15')).toEqual([{ asset: 'Equity Fund', action: 'buy', amount: 311000 }]);
+    expect(on('2025-02-10')).toEqual([{ asset: 'Equity Fund', action: 'sell', amount: -325200 }]);
+    expect(on('2025-04-05')).toEqual([{ asset: 'PPF Account', action: 'deposit', amount: 1500000 }]);
+    expect(on('2024-09-01')).toEqual([]);
   });
 });

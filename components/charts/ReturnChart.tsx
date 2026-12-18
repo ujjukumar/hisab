@@ -10,6 +10,8 @@ import {
   formatAxisPercent,
   formatDate,
   formatDay,
+  formatINR,
+  formatINRSigned,
   formatPercent,
   formatShortINR,
   formatShortINRSigned,
@@ -17,10 +19,11 @@ import {
   niceRange,
   niceValueRange,
 } from '@/lib/domain/format';
+import type { InvestedChange } from '@/lib/domain/returns';
 import styles from './Chart.module.css';
 import { draggedRange, rangeHref } from './dragRange';
 import { smoothPath, stepPath, type PathPoint } from './smoothPath';
-import { LegendInline, LegendKey, Tip, type TipState } from './Tip';
+import { LegendInline, LegendKey, Tip, type TipRowData, type TipState } from './Tip';
 import { useWidth } from './useWidth';
 
 export type ReturnLine = { key: string; label: string; color: string; values: (number | null)[]; dashed?: boolean };
@@ -43,6 +46,8 @@ export type ValueSeries = {
   rangeLabel: string;
   /** What the same money would be worth in each benchmark. */
   benchmarks: ReturnLine[];
+  /** Why what the holdings cost changed on each date, aligned with the dates. */
+  investedChanges: InvestedChange[][];
 };
 
 type Mode = 'value' | 'percent';
@@ -51,6 +56,18 @@ const HEIGHT = 300;
 const MARGIN = { left: 56, right: 14, top: 12, bottom: 28 };
 const WORTH = 'var(--c1)';
 const INVESTED = 'var(--text-3)';
+
+/** Why a holding's cost changed, in words that read naturally after "Invested changed". */
+function changeLabel(change: InvestedChange): string {
+  switch (change.action) {
+    case 'buy': return `Bought ${change.asset}`;
+    case 'sell': return `Sold ${change.asset}`;
+    case 'deposit': return `Added to ${change.asset}`;
+    case 'withdrawal': return `Withdrawn from ${change.asset}`;
+    case 'fee': return `Fee on ${change.asset}`;
+    default: return `${change.asset} adjusted`;
+  }
+}
 
 export function ReturnChart({ dates, lines, value, selectPath }: {
   dates: IsoDate[];
@@ -155,6 +172,22 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
   const rangePercentText = (index: number) => value?.gainPercent[index] === null || value?.gainPercent[index] === undefined
     ? '' : ` (${formatPercent(value.gainPercent[index]! * 100)})`;
 
+  const investedChangeRows = (index: number): TipRowData[] => {
+    const changes = value?.investedChanges[index] ?? [];
+    if (!changes.length) return [];
+    return [
+      {
+        label: 'Invested changed',
+        value: formatINRSigned(changes.reduce((sum, change) => sum + change.amount, 0)),
+      },
+      ...changes.map((change) => ({
+        label: changeLabel(change),
+        value: formatINRSigned(change.amount),
+        sub: true,
+      })),
+    ];
+  };
+
   const valueLines: ReturnLine[] = value ? [
     { key: 'worth', label: 'Worth', color: WORTH, values: value.worth },
     { key: 'invested', label: 'Invested', color: INVESTED, values: value.invested },
@@ -167,11 +200,11 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
     x: x(at), y: MARGIN.top + 4, title: `${formatDate(dragged.from)} → ${formatDate(dragged.to)}`,
     rows: [
       ...(value ? [
-        { color: WORTH, label: 'Worth', value: `${formatShortINR(value.worth[dragStart!]!)} → ${formatShortINR(value.worth[dragEnd!]!)}` },
-        { label: 'Added', value: formatShortINRSigned(value.added[dragEnd!]! - value.added[dragStart!]!) },
+        { color: WORTH, label: 'Worth', value: `${formatINR(value.worth[dragStart!]!)} → ${formatINR(value.worth[dragEnd!]!)}` },
+        { label: 'Added', value: formatINRSigned(value.added[dragEnd!]! - value.added[dragStart!]!) },
         {
           label: 'Gain',
-          value: formatShortINRSigned(value.gain[dragEnd!]! - value.gain[dragStart!]!),
+          value: formatINRSigned(value.gain[dragEnd!]! - value.gain[dragStart!]!),
           tone: gainClass(value.gain[dragEnd!]! - value.gain[dragStart!]!),
         },
       ] : []),
@@ -180,26 +213,30 @@ export function ReturnChart({ dates, lines, value, selectPath }: {
   } : {
     x: x(at), y: MARGIN.top + 4, title: formatDate(dates[at]!),
     rows: showValue ? [
-      { color: WORTH, label: 'Worth', value: formatShortINR(value.worth[at]!) },
-      { color: INVESTED, label: 'Invested', value: formatShortINR(value.invested[at]!) },
-      { label: 'Gain on cost', value: `${formatShortINRSigned(gainAt(at))}${percentText(at)}`, tone: gainClass(gainAt(at)) },
-      { label: 'Added since start', value: formatShortINRSigned(value.added[at]!) },
-      { label: 'Gain since start', value: `${formatShortINRSigned(value.gain[at]!)}${rangePercentText(at)}`, tone: gainClass(value.gain[at]!) },
-      ...(value.booked[at] ? [{ label: 'Booked since start', value: formatShortINRSigned(value.booked[at]!), tone: gainClass(value.booked[at]!) }] : []),
-      ...(value.income[at] ? [{ label: 'Dividends since start', value: formatShortINRSigned(value.income[at]!) }] : []),
+      { color: WORTH, label: 'Worth', value: formatINR(value.worth[at]!) },
+      { color: INVESTED, label: 'Invested', value: formatINR(value.invested[at]!) },
+      ...investedChangeRows(at),
+      { label: 'Gain on cost', value: `${formatINRSigned(gainAt(at))}${percentText(at)}`, tone: gainClass(gainAt(at)) },
+      { label: 'Added since start', value: formatINRSigned(value.added[at]!) },
+      { label: 'Gain since start', value: `${formatINRSigned(value.gain[at]!)}${rangePercentText(at)}`, tone: gainClass(value.gain[at]!) },
+      ...(value.booked[at] ? [{ label: 'Booked since start', value: formatINRSigned(value.booked[at]!), tone: gainClass(value.booked[at]!) }] : []),
+      ...(value.income[at] ? [{ label: 'Dividends since start', value: formatINRSigned(value.income[at]!) }] : []),
       ...value.benchmarks.map((line) => ({
         color: line.color,
         label: line.label,
-        value: line.values[at] === null || line.values[at] === undefined ? 'No data' : formatShortINR(line.values[at]!),
+        value: line.values[at] === null || line.values[at] === undefined ? 'No data' : formatINR(line.values[at]!),
       })),
-    ] : lines.map((line) => ({
-      color: line.color,
-      label: line.label,
-      value: line.values[at] === null || line.values[at] === undefined
-        ? 'No data' : formatPercent(line.values[at]! * 100),
-      tone: gainClass(line.values[at] ?? 0),
-      mask: false,
-    })),
+    ] : [
+      ...lines.map((line) => ({
+        color: line.color,
+        label: line.label,
+        value: line.values[at] === null || line.values[at] === undefined
+          ? 'No data' : formatPercent(line.values[at]! * 100),
+        tone: gainClass(line.values[at] ?? 0),
+        mask: false,
+      })),
+      ...investedChangeRows(at),
+    ],
   };
 
   const legendValue = (line: ReturnLine) => {
