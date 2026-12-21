@@ -371,6 +371,44 @@ export const brokerSyncRuns = sqliteTable(
   (t) => [index('broker_sync_runs_account_ran').on(t.accountKey, t.ranAt)],
 );
 
+export const brokerOrders = sqliteTable(
+  'broker_orders',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    accountKey: text('account_key').notNull(),
+    profileId: integer('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    broker: text('broker').notNull().default('dhan'),
+    orderKind: text('order_kind', { enum: ['regular', 'slice', 'forever', 'super'] }).notNull(),
+    action: text('action', { enum: ['place', 'modify', 'cancel'] }).notNull(),
+    correlationId: text('correlation_id'),
+    dhanOrderId: text('dhan_order_id'),
+    securityId: text('security_id'),
+    symbol: text('symbol'),
+    exchangeSegment: text('exchange_segment'),
+    transactionType: text('transaction_type'),
+    productType: text('product_type'),
+    orderType: text('order_type'),
+    orderFlag: text('order_flag'),
+    legName: text('leg_name'),
+    quantity: integer('quantity'),
+    price: text('price'),
+    triggerPrice: text('trigger_price'),
+    requestJson: text('request_json'),
+    responseJson: text('response_json'),
+    status: text('status', { enum: ['success', 'error'] }).notNull(),
+    orderStatus: text('order_status'),
+    errorMessage: text('error_message'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (t) => [
+    index('broker_orders_profile_created').on(t.profileId, t.createdAt),
+    index('broker_orders_account_created').on(t.accountKey, t.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type ProfileMember = typeof profileMembers.$inferSelect;
@@ -385,6 +423,7 @@ export type InvestmentTransaction = typeof investmentTransactions.$inferSelect;
 export type Price = typeof prices.$inferSelect;
 export type Valuation = typeof valuations.$inferSelect;
 export type BrokerSyncRun = typeof brokerSyncRuns.$inferSelect;
+export type BrokerOrder = typeof brokerOrders.$inferSelect;
 
 export type UserRole = User['role'];
 export type ProfileRole = ProfileMember['role'];

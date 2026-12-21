@@ -100,23 +100,87 @@ export function normalizeDhanIstDate(raw: string | null | undefined): IsoDate | 
   return isValidDate(ist) ? ist : null;
 }
 
-async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<unknown> {
+export type DhanFundLimit = z.infer<typeof dhanFundLimitSchema>;
+export type DhanIpStatus = z.infer<typeof dhanIpStatusSchema>;
+export type DhanMarginResult = z.infer<typeof dhanMarginResultSchema>;
+
+const dhanFundLimitSchema = z
+  .object({
+    dhanClientId: z.string().nullable().optional(),
+    availabelBalance: z.number().optional(),
+    availableBalance: z.number().optional(),
+    sodLimit: z.number().optional(),
+    collateralAmount: z.number().optional(),
+    receiveableAmount: z.number().optional(),
+    utilizedAmount: z.number().optional(),
+    blockedPayoutAmount: z.number().optional(),
+    withdrawableBalance: z.number().optional(),
+  })
+  .passthrough();
+
+const dhanIpStatusSchema = z
+  .object({
+    dhanClientId: z.string().nullable().optional(),
+    primaryIP: z.string().nullable().optional(),
+    secondaryIP: z.string().nullable().optional(),
+    modifyDatePrimary: z.string().nullable().optional(),
+    modifyDateSecondary: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+const dhanMarginResultSchema = z
+  .object({
+    totalMargin: z.number().optional(),
+    spanMargin: z.number().optional(),
+    exposureMargin: z.number().optional(),
+    availableBalance: z.number().optional(),
+    variableMargin: z.number().optional(),
+    insufficientBalance: z.number().optional(),
+    brokerage: z.number().optional(),
+    leverage: z.string().or(z.number()).nullable().optional(),
+  })
+  .passthrough();
+
+function extractDhanError(body: unknown, fallback: string): string {
+  if (!body || typeof body !== 'object') return fallback;
+  const obj = body as Record<string, unknown>;
+  const code = typeof obj.errorCode === 'string' && obj.errorCode.trim() ? `${obj.errorCode.trim()}: ` : '';
+  const msg = obj.errorMessage ?? obj.omsErrorDescription ?? obj.message ?? obj.internalErrorMessage;
+  return typeof msg === 'string' && msg.trim() ? `${code}${msg.trim()}` : fallback;
+}
+
+export async function dhanRequest(
+  account: DhanAccountConfig,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  pathname: string,
+  payload?: unknown,
+): Promise<unknown> {
+  const isRead = method === 'GET';
+  const maxAttempts = isRead ? MAX_RATE_RETRIES + 1 : 1;
   let retried401 = false;
 
-  for (let attempt = 0; attempt <= MAX_RATE_RETRIES; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const token = await getDhanAccessToken(account);
     const url = new URL(pathname, DHAN_API_BASE);
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'access-token': token,
-        'client-id': account.clientId,
-        Accept: 'application/json',
-      },
+    const headers: Record<string, string> = {
+      'access-token': token,
+      'client-id': account.clientId,
+      Accept: 'application/json',
+    };
+    const init: RequestInit = {
+      method,
+      headers,
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    };
+    if (payload !== undefined && method !== 'GET' && method !== 'DELETE') {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(payload);
+    }
 
+    const res = await fetch(url, init);
+
+    // Only retry 401/invalid-token once — Dhan rejected auth before executing any order.
     if (res.status === 401 && !retried401) {
       retried401 = true;
       await invalidateDhanToken(account.key);
@@ -124,7 +188,7 @@ async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<un
       continue;
     }
 
-    if (res.status === 429 && attempt < MAX_RATE_RETRIES) {
+    if (isRead && res.status === 429 && attempt < maxAttempts - 1) {
       await sleep(500 * 2 ** attempt);
       continue;
     }
@@ -138,27 +202,67 @@ async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<un
     }
 
     if (!res.ok) {
-      const msg =
-        body && typeof body === 'object'
-          ? String(
-              (body as Record<string, unknown>).errorMessage ??
-                (body as Record<string, unknown>).message ??
-                res.statusText,
-            )
-          : res.statusText;
-      if (!retried401 && res.status === 400 && /token|expired|unauthorized/i.test(msg)) {
+      const msg = extractDhanError(body, res.statusText);
+      if (
+        !retried401 &&
+        res.status === 400 &&
+        /invalid token|token expired|unauthorized/i.test(msg)
+      ) {
         retried401 = true;
         await invalidateDhanToken(account.key);
         attempt--;
         continue;
       }
-      throw new DhanApiError(`Dhan GET ${pathname} failed (${res.status}): ${msg}`);
+      throw new DhanApiError(`Dhan ${method} ${pathname} failed (${res.status}): ${msg}`);
     }
 
     return body;
   }
 
-  throw new DhanApiError(`Dhan GET ${pathname} rate-limited after retries.`);
+  throw new DhanApiError(`Dhan ${method} ${pathname} rate-limited after retries.`);
+}
+
+async function dhanGet(account: DhanAccountConfig, pathname: string): Promise<unknown> {
+  return dhanRequest(account, 'GET', pathname);
+}
+
+export async function getDhanFundLimit(account: DhanAccountConfig): Promise<DhanFundLimit> {
+  const raw = await dhanGet(account, '/v2/fundlimit');
+  return dhanFundLimitSchema.parse(raw);
+}
+
+export async function getDhanIpStatus(account: DhanAccountConfig): Promise<DhanIpStatus | null> {
+  try {
+    const raw = await dhanGet(account, '/v2/ip/getIP');
+    return dhanIpStatusSchema.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export async function calculateDhanMargin(
+  account: DhanAccountConfig,
+  payload: {
+    exchangeSegment: string;
+    transactionType: 'BUY' | 'SELL';
+    quantity: number;
+    productType: string;
+    securityId: string;
+    price: number;
+    triggerPrice?: number;
+  },
+): Promise<DhanMarginResult> {
+  const raw = await dhanRequest(account, 'POST', '/v2/margincalculator', {
+    dhanClientId: account.clientId,
+    exchangeSegment: payload.exchangeSegment,
+    transactionType: payload.transactionType,
+    quantity: payload.quantity,
+    productType: payload.productType,
+    securityId: payload.securityId,
+    price: payload.price,
+    ...(payload.triggerPrice !== undefined ? { triggerPrice: payload.triggerPrice } : {}),
+  });
+  return dhanMarginResultSchema.parse(raw);
 }
 
 export async function getDhanProfile(account: DhanAccountConfig): Promise<DhanProfile> {
