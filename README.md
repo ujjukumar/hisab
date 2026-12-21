@@ -58,8 +58,9 @@ missing weekdays with a resumable, checkpointed run.
 ## Privacy
 
 - Binds to `127.0.0.1`, never `0.0.0.0`; telemetry off; fonts served locally.
-- The only runtime requests are the AMFI, NSE and BSE files and Yahoo Finance
-  closes for a chosen benchmark. All can be switched off.
+- The only runtime requests are the AMFI, NSE and BSE files, Yahoo Finance
+  closes for a chosen benchmark, and configured broker/feed calls (Dhan API +
+  scrip master CSV, Upstox prices; see [BROKERS.md](BROKERS.md)).
 - `data/`, `*.db*`, `*.db-wal`, `*.db-shm` and `.env*` are never committed.
 - Every name and number in `scripts/seed.ts` is invented. No real financial data
   belongs anywhere in this repository.
@@ -103,14 +104,12 @@ production.
 
 - [README.md](README.md): setup, daily use, backups, imports, prices and commands.
 - [AGENTS.md](AGENTS.md): coding, privacy and design rules.
-- [PLAN.md](PLAN.md): product rules, calculations, settled decisions and backlog.
 - [DESIGN.md](DESIGN.md): the locked visual system.
-- [BROKERS.md](BROKERS.md): Dhan sync/API queries and Upstox live & historical price feeds.
+- [BROKERS.md](BROKERS.md): Dhan sync, order placement and API queries, plus Upstox live & historical price feeds.
 
 ```
 app/          routes and layouts        lib/db/        schema and migrations
 components/   shared UI                 lib/domain/    pure, tested calculations
 lib/queries/  database reads            lib/actions/   validated writes
 scripts/      seed, reset, backup       styles/        tokens.css, globals.css
-PLAN.md       product and calculation reference
 ```

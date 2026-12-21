@@ -1,9 +1,7 @@
 # Hisaab
 
 A personal finance app for one owner in India. Everything lives in one SQLite
-file. Read [PLAN.md](PLAN.md) before starting a
-phase; it holds the product and calculation rules. Keep its section 15 Progress
-log current with a short outcome, not a transcript of implementation steps.
+file.
 
 ## Where the app runs
 

@@ -1,6 +1,6 @@
 # Brokers & Live Market Feeds
 
-Quick reference for interacting with **Dhan** (read-only trade sync, holdings, fund limits, and ledger) and **Upstox** (live & historical stock/ETF prices) in Hisaab.
+Quick reference for interacting with **Dhan** (trade sync, holdings, fund limits, ledger, and order placement) and **Upstox** (live & historical stock/ETF prices) in Hisaab.
 
 > Never commit `.env*`, `.cache/`, or `data/`. On `myvm`, Node 24 is at `/home/ujju/.local/opt/node24/bin/node` and the app lives in `/home/ujju/hisaab`.
 
@@ -23,6 +23,16 @@ Handled by `lib/actions/dhanSync.ts`, `lib/brokers/dhan/client.ts`, `lib/brokers
 - **Custom date range**: previews matched/new/skipped rows before importing.
 - **Check holdings**: compares Dhan CNC/MTF quantities (`GET /v2/holdings`) with Hisaab holdings.
 - **Dhan Wallet linking**: synced trades default to creating/updating linked cash rows in the profile's unarchived `Dhan Wallet` Money account (adjustable in the UI selector).
+
+### Order Placement (`/investments/orders`)
+Handled by `lib/actions/dhanOrders.ts`, `lib/brokers/dhan/orders.ts`, `lib/brokers/dhan/orderSchemas.ts`, and `lib/brokers/dhan/instrumentCache.ts`:
+- **Access & safety**: strictly **owner/admin** only, mandatory confirmation dialog before place/cancel, no automatic retries on mutating `POST`/`PUT`/`DELETE` calls (only a single 401/expired-token refresh before execution), and every attempt is logged to `broker_orders`.
+- **Order types**:
+  - **Regular & Sliced** (`/v2/orders`, `/v2/orders/slicing`): `LIMIT`, `MARKET`, `STOP_LOSS`, `STOP_LOSS_MARKET`; `CNC`, `INTRADAY`, `MARGIN`, `MTF`, `CO`, `BO`; `DAY`/`IOC`; disclosed qty; AMO (`PRE_OPEN`/`OPEN`/`OPEN_30`/`OPEN_60`).
+  - **Forever / GTT** (`/v2/forever/orders`): `SINGLE` and `OCO` (Target + SL legs); `CNC`/`MTF`/`MARGIN`; `LIMIT`/`MARKET`; modify/cancel supported.
+  - **Super** (`/v2/super/orders`): entry + target + stop-loss + `trailingJump`, with per-leg modify/cancel (`ENTRY_LEG`, `TARGET_LEG`, `STOP_LOSS_LEG`).
+- **Pre-trade tools**: live fund limit (`/v2/fundlimit`), static IP check (`/v2/ip/getIP`), margin estimate (`/v2/margincalculator`), and symbol lookup via `https://images.dhan.co/api-data/api-scrip-master.csv` cached in `.cache/dhan-scrip-master.csv` (24h TTL).
+- **Prerequisites**: DhanHQ v2 requires a whitelisted static IP for all order APIs (7-day lock period) and DDPI/EDIS for CNC delivery sells.
 
 ### Getting the Latest Info Directly from Dhan API
 Reuse the cached `accessToken` in `.cache/dhan-tokens.json` (`cache[key].accessToken`) and matching `clientId` from `.env.local` (`DHAN_ACCOUNTS_JSON`) with headers:
