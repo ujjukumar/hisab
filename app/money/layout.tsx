@@ -20,7 +20,7 @@ export default async function MoneyLayout({ children }: { children: ReactNode })
   const profileId = activeProfile.id;
   const s = moneyStrip(profileId);
   const month = monthLabel(s.month).split(' ')[0];
-  const accounts = listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }));
+  const accounts = listAccounts(profileId).map(({ id, name, archived, currency }) => ({ id, name, archived, currency }));
 
   return (
     <TransactionDrawerProvider

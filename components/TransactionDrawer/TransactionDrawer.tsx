@@ -36,7 +36,7 @@ const TYPES = [
 ] as const;
 
 type Type = (typeof TYPES)[number]['value'];
-type Choice = Pick<AccountRow, 'id' | 'name' | 'archived'>;
+type Choice = Pick<AccountRow, 'id' | 'name' | 'archived' | 'currency'>;
 
 /** Holds the one transaction drawer shared by the page-head button and every row menu. */
 export function TransactionDrawerProvider({
@@ -145,8 +145,12 @@ export function PayCardButton({
     categoryColor: null,
     accountId: fromId,
     accountName: null,
+    accountCurrency: 'INR',
     toAccountId: cardId,
     toAccountName: cardName,
+    toAccountCurrency: 'INR',
+    toAmount: null,
+    fxRate: null,
     investmentTxnId: null,
   };
   if (className) {
@@ -198,11 +202,20 @@ function TransactionForm({
   const [formError, setFormError] = useState('');
   const [pending, startTransition] = useTransition();
 
+  const [fromId, setFromId] = useState<number | undefined>(row?.accountId ?? accounts[0]?.id ?? undefined);
+  const [toId, setToId] = useState<number | undefined>(row?.toAccountId ?? undefined);
   const accountChoices = choices(accounts, [row?.accountId, row?.toAccountId]);
   const categoryChoices = choices(categories, [row?.categoryId]).filter((c) => c.kind === type);
   const defaultTo =
     row?.toAccountId ??
     accountChoices.find((a) => a.id !== (row?.accountId ?? accountChoices[0]?.id))?.id;
+  const fromCurrency = accounts.find((a) => a.id === fromId)?.currency ?? 'INR';
+  const toCurrency = accounts.find((a) => a.id === (toId ?? defaultTo))?.currency ?? 'INR';
+  const crossCurrency =
+    type === 'transfer' &&
+    fromId !== undefined &&
+    (toId ?? defaultTo) !== undefined &&
+    fromCurrency !== toCurrency;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -252,14 +265,28 @@ function TransactionForm({
       />
 
       <AmountField
-        label="Amount"
+        label={fromCurrency === 'USD' ? 'Amount ($)' : 'Amount'}
         name="amount"
+        currency={fromCurrency === 'USD' ? '$' : '₹'}
         placeholder="0"
         autoFocus
         defaultValue={row ? paiseToInput(row.amount) : ''}
         {...describe('amount', 'e-amount')}
       />
       {errors.amount && <FieldError id="e-amount">{errors.amount}</FieldError>}
+      {crossCurrency && (
+        <>
+          <AmountField
+            label={toCurrency === 'USD' ? 'Amount received ($)' : 'Amount received'}
+            name="toAmount"
+            currency={toCurrency === 'USD' ? '$' : '₹'}
+            placeholder="0"
+            defaultValue={row?.toAmount != null ? paiseToInput(row.toAmount) : ''}
+            {...describe('toAmount', 'e-toamount')}
+          />
+          {errors.toAmount && <FieldError id="e-toamount">{errors.toAmount}</FieldError>}
+        </>
+      )}
 
       <FieldPair>
         <TextField
@@ -293,11 +320,12 @@ function TransactionForm({
           label={type === 'transfer' ? 'From account' : 'Account'}
           name="accountId"
           defaultValue={row?.accountId ?? undefined}
+          onChange={(e) => setFromId(Number(e.target.value))}
           {...describe('accountId', 'e-accounts')}
         >
           {accountChoices.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name}
+              {a.currency === 'USD' ? `${a.name} ($)` : a.name}
             </option>
           ))}
         </SelectField>
@@ -306,11 +334,12 @@ function TransactionForm({
             label="To account"
             name="toAccountId"
             defaultValue={defaultTo}
+            onChange={(e) => setToId(Number(e.target.value))}
             {...describe('toAccountId', 'e-accounts')}
           >
             {accountChoices.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {a.currency === 'USD' ? `${a.name} ($)` : a.name}
               </option>
             ))}
           </SelectField>

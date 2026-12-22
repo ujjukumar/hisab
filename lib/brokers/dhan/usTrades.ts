@@ -70,6 +70,7 @@ export function normalizeUsTrades(
       istDate: date,
       fxRate: fx,
       usdPrice,
+      usdFees: rawFees,
       displayName: instrument.name,
     });
   }

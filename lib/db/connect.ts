@@ -143,6 +143,7 @@ export const TABLES = [
   'transactions',
   'investment_transactions',
   'prices',
+  'fx_rates',
   'benchmark_prices',
   'valuations',
   'budgets',
@@ -155,6 +156,7 @@ export const TABLES = [
   'settings',
 ] as const;
 const OPTIONAL_LEGACY_TABLES = new Set<string>([
+  'fx_rates',
   'benchmark_prices',
   'benchmarks',
   'users',
@@ -170,6 +172,7 @@ const FINANCIAL_TABLES = [
   'transactions',
   'investment_transactions',
   'prices',
+  'fx_rates',
   'benchmark_prices',
   'valuations',
   'budgets',

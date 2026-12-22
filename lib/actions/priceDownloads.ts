@@ -1,5 +1,7 @@
-import { applyFeedPrices } from '@/lib/actions/applyPrices';
+import { eq } from 'drizzle-orm';
+import { applyFeedPrices, applyFxRates } from '@/lib/actions/applyPrices';
 import { db } from '@/lib/db/client';
+import { accounts, transactions } from '@/lib/db/schema';
 import type { Asset, InvestmentTransaction } from '@/lib/db/schema';
 import {
   LOOK_BACK_DAYS,
@@ -271,6 +273,7 @@ async function fetchUsPrices(
   let fx: Map<IsoDate, string>;
   try {
     fx = await usdInrCloses(addDays(from, -7), to);
+    applyFxRates(db, fx);
   } catch (error) {
     if (!(error instanceof FeedError)) throw error;
     return { rows, problems: [error.message], unreachable: error instanceof FeedUnreachableError };
@@ -299,6 +302,45 @@ async function fetchUsPrices(
     }
   }
   return { rows, problems, unreachable };
+}
+
+/**
+ * Fill daily USD/INR rates from the earliest USD account activity, so USD account
+ * balances can be valued historically. One Yahoo request covers the whole range.
+ */
+export async function backfillFxRates(
+  asOf: IsoDate = today(),
+): Promise<{ updated: number; problems: string[] }> {
+  const usdAccounts = db
+    .select({ id: accounts.id, openingDate: accounts.openingDate })
+    .from(accounts)
+    .where(eq(accounts.currency, 'USD'))
+    .all();
+  if (!usdAccounts.length) return { updated: 0, problems: [] };
+  const ids = new Set(usdAccounts.map((a) => a.id));
+  let from = usdAccounts.reduce(
+    (m, a) => (a.openingDate < m ? a.openingDate : m),
+    usdAccounts[0]!.openingDate,
+  );
+  for (const t of db
+    .select({ date: transactions.date, accountId: transactions.accountId, toAccountId: transactions.toAccountId })
+    .from(transactions)
+    .all()) {
+    if (
+      (t.accountId !== null && ids.has(t.accountId)) ||
+      (t.toAccountId !== null && ids.has(t.toAccountId))
+    ) {
+      if (t.date < from) from = t.date;
+    }
+  }
+  if (from > asOf) return { updated: 0, problems: [] };
+  try {
+    const fx = await usdInrCloses(addDays(from, -7), asOf);
+    return { updated: applyFxRates(db, fx), problems: [] };
+  } catch (error) {
+    if (error instanceof FeedError) return { updated: 0, problems: [error.message] };
+    throw error;
+  }
 }
 
 /**
@@ -335,6 +377,7 @@ export async function backfillUsHistory(
   let fx: Map<IsoDate, string>;
   try {
     fx = await usdInrCloses(addDays(firstFrom, -7), yesterday);
+    applyFxRates(db, fx);
   } catch (error) {
     if (error instanceof FeedError) return { updated: 0, problems: [error.message] };
     throw error;

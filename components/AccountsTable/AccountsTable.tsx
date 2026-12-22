@@ -19,7 +19,9 @@ import { Menu } from '@/components/Menu/Menu';
 import { useToast } from '@/components/Toast/Toast';
 import { deleteAccount, saveAccount, setAccountArchived } from '@/lib/actions/accounts';
 import { today } from '@/lib/domain/dates';
-import { formatAmount, formatDate } from '@/lib/domain/format';
+import { formatAmount, formatDate, formatUSD } from '@/lib/domain/format';
+const fmtMinor = (minor: number, currency: string) =>
+  currency === 'USD' ? formatUSD(minor / 100) : formatAmount(minor);
 import { paiseToInput } from '@/lib/domain/money';
 import type { AccountRow } from '@/lib/queries/money';
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_TYPES } from '@/lib/validation/money';
@@ -84,7 +86,7 @@ export function AccountsTable({
         },
       ],
       cell: (a) => (
-        <Amount sub={formatDate(a.openingDate)}>{formatAmount(a.openingBalance)}</Amount>
+        <Amount sub={formatDate(a.openingDate)}>{fmtMinor(a.openingBalance, a.currency)}</Amount>
       ),
     },
     {
@@ -94,7 +96,7 @@ export function AccountsTable({
         {
           key: 'balance',
           header: 'Current balance',
-          sortValue: (a) => a.balance,
+          sortValue: (a) => a.balanceInr,
         },
         {
           key: 'transactions',
@@ -102,7 +104,7 @@ export function AccountsTable({
           sortValue: (a) => a.transactionCount,
         },
       ],
-      cell: (a) => <Amount sub={a.transactionCount}>{formatAmount(a.balance)}</Amount>,
+      cell: (a) => <Amount sub={a.transactionCount}>{fmtMinor(a.balance, a.currency)}</Amount>,
     },
     {
       key: 'last',
@@ -113,7 +115,7 @@ export function AccountsTable({
     },
   ];
 
-  const total = rows.filter((a) => !a.archived).reduce((sum, a) => sum + a.balance, 0);
+  const total = rows.filter((a) => !a.archived).reduce((sum, a) => sum + a.balanceInr, 0);
 
   return (
     <>
@@ -216,6 +218,7 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
   const [formError, setFormError] = useState('');
   const [pending, startTransition] = useTransition();
   const [type, setType] = useState<string>(row?.type ?? 'bank');
+  const [currency, setCurrency] = useState<string>(row?.currency ?? 'INR');
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -272,12 +275,23 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
         ))}
       </SelectField>
       {error('type')}
+      <SelectField
+        label="Currency"
+        name="currency"
+        defaultValue={row?.currency ?? 'INR'}
+        onChange={(event) => setCurrency(event.target.value)}
+        {...describe('currency')}
+      >
+        <option value="INR">Rupees (₹)</option>
+        <option value="USD">US dollars ($)</option>
+      </SelectField>
+      {error('currency')}
       <p className="footnote" id="h-opening-balance" style={{ margin: '0 0 -10px' }}>
         For a credit card, enter what you owe as a negative amount, for example −18,640.
       </p>
       <FieldPair>
         <TextField
-          label="Opening balance (₹)"
+          label={currency === 'USD' ? 'Opening balance ($)' : 'Opening balance (₹)'}
           name="openingBalance"
           inputMode="decimal"
           autoComplete="off"

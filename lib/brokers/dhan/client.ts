@@ -138,6 +138,8 @@ export type DhanTrade = z.infer<typeof dhanTradeSchema> & {
   /** Set on normalised US (Global Stocks) trades. */
   fxRate?: string;
   usdPrice?: number;
+  /** Raw USD fees (brokerage + other charges) before any INR conversion. */
+  usdFees?: number;
   displayName?: string;
 };
 export type DhanGlobalHolding = z.infer<typeof dhanGlobalHoldingSchema>;

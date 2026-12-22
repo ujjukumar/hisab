@@ -49,6 +49,7 @@ import { monthBudgets } from '@/lib/queries/budgets';
 import { assetOptions, portfolio, portfolioData } from '@/lib/queries/investments';
 import {
   allFlows,
+  allFxRates,
   dailySpending,
   listAccounts,
   listCategories,
@@ -130,7 +131,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const data = portfolioData(profileId);
   const t = totals(rows, asOf);
   const options = assetOptions(profileId);
-  const choices = allAccounts.map(({ id, name, archived }) => ({ id, name, archived }));
+  const choices = allAccounts.map(({ id, name, archived, currency }) => ({ id, name, archived, currency }));
 
   /* ---------- get started, for a brand-new app ---------- */
   const steps = [
@@ -162,7 +163,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const worthFrom = periodStart(period, asOf, 1)!;
   const earlierCash = listAccounts(profileId, worthFrom)
     .filter((account) => !account.archived && account.openingDate <= worthFrom)
-    .reduce((sum, account) => sum + account.balance, 0);
+    .reduce((sum, account) => sum + account.balanceInr, 0);
   const earlierInvestments = portfolio(profileId, worthFrom).reduce((sum, row) => sum + row.value, 0);
   const periodRowsNow = investmentPeriodRows(data, period, asOf, yearStart);
   const market = periodTotals(periodRowsNow, asOf).gain;
@@ -174,7 +175,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     netWorth - earlierCash - earlierInvestments + (period === '1d' ? market : 0) - calendarInvestmentGain;
 
   const chartFrom = periodStart(period === '1d' ? '1w' : period, asOf, 1);
-  const worthPoints = netWorthSeries(data, allAccounts, allFlows(profileId), asOf, chartFrom).map((point) => ({
+  const worthPoints = netWorthSeries(data, allAccounts, allFlows(profileId), asOf, chartFrom, allFxRates()).map((point) => ({
     date: point.date,
     invested: point.accounts,
     worth: point.worth,

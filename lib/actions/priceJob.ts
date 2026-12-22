@@ -19,7 +19,7 @@ import { amfiOn } from '@/lib/feeds';
 import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import { allPortfolioDataForAdmin, priceGaps } from '@/lib/queries/investments';
 import { failed, type ActionFailure } from '@/lib/validation/money';
-import { backfillUpstoxHistory, backfillUsHistory, fetchAndSave } from './priceDownloads';
+import { backfillFxRates, backfillUpstoxHistory, backfillUsHistory, fetchAndSave } from './priceDownloads';
 import {
   claimPriceJob,
   readPriceJob,
@@ -72,6 +72,8 @@ async function runJob(id: string, owner: string): Promise<void> {
         });
       }
     }
+    const fxBackfill = await backfillFxRates(today());
+    if (fxBackfill.problems.length) earlyProblems.push(...fxBackfill.problems);
     // US tickers come from Yahoo in one request each, so fill their history before the daily loop.
     const usBackfill = await backfillUsHistory(allPortfolioDataForAdmin(), today());
     if (usBackfill.problems.length) earlyProblems.push(...usBackfill.problems);

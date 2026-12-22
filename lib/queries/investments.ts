@@ -50,6 +50,10 @@ const txnColumns = {
   sellPrice: investmentTransactions.sellPrice,
   amount: investmentTransactions.amount,
   fees: investmentTransactions.fees,
+  fxRate: investmentTransactions.fxRate,
+  usdPrice: investmentTransactions.usdPrice,
+  usdAmount: investmentTransactions.usdAmount,
+  usdFees: investmentTransactions.usdFees,
   splitFrom: investmentTransactions.splitFrom,
   splitTo: investmentTransactions.splitTo,
 };
@@ -298,6 +302,11 @@ export type InvTxnRow = HoldingTxn & {
   ref: string;
   group: GroupKey;
   valuation: Asset['valuation'];
+  currency: Asset['currency'];
+  fxRate: string | null;
+  usdPrice: string | null;
+  usdAmount: number | null;
+  usdFees: number | null;
   note: string | null;
   syncStatus: 'provisional' | 'settled' | null;
   /** Units held after this transaction; null for manual and FD assets. */
@@ -349,6 +358,7 @@ export function listInvestmentTxns(
       accountRef: assets.accountRef,
       type: assets.type,
       valuation: assets.valuation,
+      currency: assets.currency,
       accountId: accounts.id,
       accountName: accounts.name,
     })

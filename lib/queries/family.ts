@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, inArray, lte, ne, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import {
   investmentTransactions,
@@ -33,7 +33,8 @@ import type { Paise } from '@/lib/domain/money';
 import { netWorthSeries, periodStart, type NetWorthPoint, type Period } from '@/lib/domain/performance';
 import { buildPortfolio, totals, type HoldingRow, type PortfolioData } from '@/lib/domain/portfolio';
 import { annualReturn, type Return } from '@/lib/domain/xirr';
-import { allFlows, listAccounts, moneyStrip, type AccountRow } from './money';
+import { accounts as accountsTable } from '@/lib/db/schema';
+import { allFlows, allFxRates, amountInInr, listAccounts, moneyStrip, type AccountRow } from './money';
 import { portfolioData } from './investments';
 import { financialYearStartMonth } from './settings';
 
@@ -206,7 +207,7 @@ export async function getFamilyOverview(
   const fyLabel = `FY ${financialYearLabel(fyYear, fyStartMonth)}`;
 
   const combinedData: PortfolioData = { assets: [], txns: [], prices: [], valuations: [] };
-  const combinedSeriesAccounts: (OpeningBalance & { archived: boolean })[] = [];
+  const combinedSeriesAccounts: (OpeningBalance & { archived: boolean; currency: 'INR' | 'USD' })[] = [];
   const combinedFlows: Flow[] = [];
   const allHoldingRows: HoldingRow[] = [];
   const rawMembers: Omit<FamilyMemberSummary, 'sharePct'>[] = [];
@@ -301,6 +302,7 @@ export async function getFamilyOverview(
     combinedFlows,
     asOf,
     chartFrom,
+    allFxRates(),
   );
 
   const byClass = new Map<Asset['assetClass'], Paise>(ASSET_CLASSES.map((c) => [c, 0]));
@@ -341,14 +343,21 @@ export async function getFamilyOverview(
     })
     .sort((a, b) => b.currentValue - a.currentValue || a.name.localeCompare(b.name));
 
-  combinedAccounts.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  combinedAccounts.sort((a, b) => b.balanceInr - a.balanceInr || a.name.localeCompare(b.name));
 
-  const fyTotals = db
+  const rates = allFxRates();
+  let fyIncome = 0;
+  let fyExpense = 0;
+  for (const r of db
     .select({
       type: transactions.type,
-      total: sum(transactions.amount).mapWith(Number),
+      amount: transactions.amount,
+      date: transactions.date,
+      fxRate: transactions.fxRate,
+      currency: accountsTable.currency,
     })
     .from(transactions)
+    .leftJoin(accountsTable, eq(transactions.accountId, accountsTable.id))
     .where(
       and(
         inArray(transactions.profileId, scopedIds),
@@ -357,11 +366,10 @@ export async function getFamilyOverview(
         lte(transactions.date, fyRange.to),
       ),
     )
-    .groupBy(transactions.type)
-    .all();
-
-  const fyIncome = fyTotals.find((r) => r.type === 'income')?.total ?? 0;
-  const fyExpense = fyTotals.find((r) => r.type === 'expense')?.total ?? 0;
+    .all()) {
+    if (r.type === 'income') fyIncome += amountInInr(r, rates);
+    else fyExpense += amountInInr(r, rates);
+  }
   const fyInvRows = db
     .select({
       action: investmentTransactions.action,

@@ -7,7 +7,10 @@ import type { Paise } from './money';
 export type Flow = {
   date: IsoDate;
   type: 'income' | 'expense' | 'transfer';
+  /** In the primary account's currency minor units. */
   amount: Paise;
+  /** Cross-currency transfer: destination minor units; null means amount. */
+  toAmount?: Paise | null;
   accountId: number | null;
   toAccountId: number | null;
 };
@@ -23,7 +26,7 @@ export function accountMovement(account: OpeningBalance, flows: Flow[], onDate: 
   for (const f of flows) {
     if (f.date < account.openingDate || f.date > onDate) continue;
     if (f.accountId === account.id) net += f.type === 'income' ? f.amount : -f.amount;
-    if (f.type === 'transfer' && f.toAccountId === account.id) net += f.amount;
+    if (f.type === 'transfer' && f.toAccountId === account.id) net += f.toAmount ?? f.amount;
   }
   return net;
 }

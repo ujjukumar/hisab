@@ -1,8 +1,9 @@
 import 'server-only';
-import { and, asc, count, desc, eq, gte, lte, or, sql, sum, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/lib/db/client';
-import { accounts, budgets, categories, transactions } from '@/lib/db/schema';
+import { accounts, budgets, categories, fxRates, transactions } from '@/lib/db/schema';
+import { fxForDate, usdCentsToPaise } from '@/lib/domain/fx';
 import { accountBalance, summarise, type Flow } from '@/lib/domain/balances';
 import {
   currentMonth,
@@ -31,6 +32,7 @@ export function allFlows(profileId: number): Flow[] {
       date: transactions.date,
       type: transactions.type,
       amount: transactions.amount,
+      toAmount: transactions.toAmount,
       accountId: transactions.accountId,
       toAccountId: transactions.toAccountId,
     })
@@ -39,19 +41,44 @@ export function allFlows(profileId: number): Flow[] {
     .all();
 }
 
+/** Every stored USD/INR daily rate, by date. */
+export function allFxRates(): Map<IsoDate, string> {
+  return new Map(
+    db
+      .select({ date: fxRates.date, rate: fxRates.rate })
+      .from(fxRates)
+      .all()
+      .map((r) => [r.date, r.rate] as const),
+  );
+}
+
+/** A row's amount in paise: a USD row converts at its stored rate, else that day's rate. */
+export function amountInInr(
+  row: { amount: number; date: IsoDate; fxRate?: string | null; currency?: string | null },
+  rates: ReadonlyMap<IsoDate, string>,
+): Paise {
+  if (row.currency !== 'USD') return row.amount;
+  const rate = row.fxRate ?? fxForDate(rates, row.date);
+  return rate ? usdCentsToPaise(row.amount, rate) : row.amount;
+}
+
 /* ---------- accounts ---------- */
 
 export type AccountRow = {
   id: number;
   name: string;
   type: (typeof accounts.$inferSelect)['type'];
+  currency: (typeof accounts.$inferSelect)['currency'];
   openingBalance: Paise;
   openingDate: IsoDate;
   note: string | null;
   /** Day of the month a card's bill is due; null for other accounts or when not set. */
   dueDay: number | null;
   archived: boolean;
+  /** Balance in the account's own minor units (cents for a USD account). */
   balance: Paise;
+  /** Balance converted to paise at `onDate`'s USD/INR rate (paise itself for INR accounts). */
+  balanceInr: Paise;
   lastDate: IsoDate | null;
   transactionCount: number;
 };
@@ -59,6 +86,7 @@ export type AccountRow = {
 /** Every account of `profileId` with its balance at the end of `onDate`. */
 export function listAccounts(profileId: number, onDate: IsoDate = today()): AccountRow[] {
   const flows = allFlows(profileId);
+  const rates = allFxRates();
   return db
     .select()
     .from(accounts)
@@ -73,16 +101,20 @@ export function listAccounts(profileId: number, onDate: IsoDate = today()): Acco
         transactionCount += 1;
         if (!lastDate || f.date > lastDate) lastDate = f.date;
       }
+      const balance = accountBalance(a, flows, onDate);
+      const rate = a.currency === 'USD' ? fxForDate(rates, onDate) : null;
       return {
         id: a.id,
         name: a.name,
         type: a.type,
+        currency: a.currency,
         openingBalance: a.openingBalance,
         openingDate: a.openingDate,
         note: a.note,
         dueDay: a.dueDay,
         archived: a.archived === 1,
-        balance: accountBalance(a, flows, onDate),
+        balance,
+        balanceInr: rate ? usdCentsToPaise(balance, rate) : balance,
         lastDate,
         transactionCount,
       };
@@ -124,25 +156,31 @@ export async function listCategoriesWithTotals(profileId: number): Promise<{
   const startMonth = await financialYearStartMonth(profileId);
   const year = financialYearOf(today(), startMonth);
   const range = financialYearRange(year, startMonth);
-  const totals = new Map(
-    db
-      .select({
-        id: transactions.categoryId,
-        n: count(),
-        total: sum(transactions.amount).mapWith(Number),
-      })
-      .from(transactions)
-      .where(
-        and(
-          eq(transactions.profileId, profileId),
-          gte(transactions.date, range.from),
-          lte(transactions.date, range.to),
-        ),
-      )
-      .groupBy(transactions.categoryId)
-      .all()
-      .map((r) => [r.id, r]),
-  );
+  const rates = allFxRates();
+  const totals = new Map<number | null, { n: number; total: number }>();
+  for (const r of db
+    .select({
+      id: transactions.categoryId,
+      amount: transactions.amount,
+      date: transactions.date,
+      fxRate: transactions.fxRate,
+      currency: accounts.currency,
+    })
+    .from(transactions)
+    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+    .where(
+      and(
+        eq(transactions.profileId, profileId),
+        gte(transactions.date, range.from),
+        lte(transactions.date, range.to),
+      ),
+    )
+    .all()) {
+    const entry = totals.get(r.id) ?? { n: 0, total: 0 };
+    entry.n += 1;
+    entry.total += amountInInr(r, rates);
+    totals.set(r.id, entry);
+  }
   const used = new Set(
     [
       ...db
@@ -285,8 +323,13 @@ export type TxnRow = {
   categoryColor: string | null;
   accountId: number | null;
   accountName: string | null;
+  accountCurrency: (typeof accounts.$inferSelect)['currency'] | null;
   toAccountId: number | null;
   toAccountName: string | null;
+  toAccountCurrency: (typeof accounts.$inferSelect)['currency'] | null;
+  /** Cross-currency transfer: destination minor units, in the destination account's currency. */
+  toAmount: Paise | null;
+  fxRate: string | null;
   /** Set on rows created by an investment transaction. */
   investmentTxnId: number | null;
 };
@@ -297,15 +340,24 @@ export function listTransactions(
   options: { all?: boolean } = {},
 ): { rows: TxnRow[]; count: number; income: Paise; spending: Paise } {
   const where = whereFor(profileId, f);
-  const totals = db
+  const rates = allFxRates();
+  const totals = { count: 0, income: 0, spending: 0 };
+  for (const r of db
     .select({
-      count: count(),
-      income: sql<number>`coalesce(sum(case when ${transactions.type} = 'income' then ${transactions.amount} end), 0)`,
-      spending: sql<number>`coalesce(sum(case when ${transactions.type} = 'expense' then ${transactions.amount} end), 0)`,
+      type: transactions.type,
+      amount: transactions.amount,
+      date: transactions.date,
+      fxRate: transactions.fxRate,
+      currency: accounts.currency,
     })
     .from(transactions)
+    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(where)
-    .get() ?? { count: 0, income: 0, spending: 0 };
+    .all()) {
+    totals.count += 1;
+    if (r.type === 'income') totals.income += amountInInr(r, rates);
+    else if (r.type === 'expense') totals.spending += amountInInr(r, rates);
+  }
 
   const order = f.dir === 'asc' ? asc : desc;
   const sortColumn = {
@@ -328,8 +380,12 @@ export function listTransactions(
       categoryColor: categories.color,
       accountId: transactions.accountId,
       accountName: accounts.name,
+      accountCurrency: accounts.currency,
       toAccountId: transactions.toAccountId,
       toAccountName: toAccount.name,
+      toAccountCurrency: toAccount.currency,
+      toAmount: transactions.toAmount,
+      fxRate: transactions.fxRate,
       investmentTxnId: transactions.investmentTxnId,
     })
     .from(transactions)
@@ -365,10 +421,18 @@ export function asOfDate(month: IsoMonth): IsoDate {
 }
 
 export function moneyStrip(profileId: number, month: IsoMonth = currentMonth()): MoneyStrip {
+  const rates = allFxRates();
   const summary = summarise(
     db
-      .select({ type: transactions.type, amount: transactions.amount })
+      .select({
+        type: transactions.type,
+        amount: transactions.amount,
+        date: transactions.date,
+        fxRate: transactions.fxRate,
+        currency: accounts.currency,
+      })
       .from(transactions)
+      .leftJoin(accounts, eq(transactions.accountId, accounts.id))
       .where(
         and(
           eq(transactions.profileId, profileId),
@@ -376,7 +440,8 @@ export function moneyStrip(profileId: number, month: IsoMonth = currentMonth()):
           lte(transactions.date, endOfMonth(month)),
         ),
       )
-      .all(),
+      .all()
+      .map((r) => ({ type: r.type, amount: amountInInr(r, rates) })),
   );
   const { budget } = monthBudgets(profileId, month);
   const date = asOfDate(month);
@@ -385,7 +450,7 @@ export function moneyStrip(profileId: number, month: IsoMonth = currentMonth()):
     month,
     ...summary,
     budget,
-    bankAndCash: active.reduce((total, a) => total + a.balance, 0),
+    bankAndCash: active.reduce((total, a) => total + a.balanceInr, 0),
     accountCount: active.length,
   };
 }
@@ -396,26 +461,32 @@ export type MonthTotals = { month: IsoMonth; income: Paise; spending: Paise };
 
 /** Income and spending for each month from `from` to `to`, zero months included. Transfers are left out. */
 export function monthlyTotals(profileId: number, from: IsoMonth, to: IsoMonth): MonthTotals[] {
-  const month = sql<string>`substr(${transactions.date}, 1, 7)`;
-  const found = new Map(
-    db
-      .select({
-        month,
-        income: sql<number>`coalesce(sum(case when ${transactions.type} = 'income' then ${transactions.amount} end), 0)`,
-        spending: sql<number>`coalesce(sum(case when ${transactions.type} = 'expense' then ${transactions.amount} end), 0)`,
-      })
-      .from(transactions)
-      .where(
-        and(
-          eq(transactions.profileId, profileId),
-          gte(transactions.date, startOfMonth(from)),
-          lte(transactions.date, endOfMonth(to)),
-        ),
-      )
-      .groupBy(month)
-      .all()
-      .map((r) => [r.month, r]),
-  );
+  const rates = allFxRates();
+  const found = new Map<string, { income: number; spending: number }>();
+  for (const r of db
+    .select({
+      date: transactions.date,
+      type: transactions.type,
+      amount: transactions.amount,
+      fxRate: transactions.fxRate,
+      currency: accounts.currency,
+    })
+    .from(transactions)
+    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+    .where(
+      and(
+        eq(transactions.profileId, profileId),
+        gte(transactions.date, startOfMonth(from)),
+        lte(transactions.date, endOfMonth(to)),
+      ),
+    )
+    .all()) {
+    const m = r.date.slice(0, 7);
+    const entry = found.get(m) ?? { income: 0, spending: 0 };
+    if (r.type === 'income') entry.income += amountInInr(r, rates);
+    else if (r.type === 'expense') entry.spending += amountInInr(r, rates);
+    found.set(m, entry);
+  }
   return monthEndsBetween(from, to).map((end) => {
     const m = monthOf(end);
     return { month: m, income: found.get(m)?.income ?? 0, spending: found.get(m)?.spending ?? 0 };
@@ -424,11 +495,17 @@ export function monthlyTotals(profileId: number, from: IsoMonth, to: IsoMonth): 
 
 /** Spending on each day of a month, index 0 for the 1st. Transfers are left out. */
 export function dailySpending(profileId: number, month: IsoMonth): Paise[] {
-  const day = sql<string>`substr(${transactions.date}, 9, 2)`;
   const days = Array<Paise>(daysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).fill(0);
-  const rows = db
-    .select({ day, spending: sql<number>`coalesce(sum(${transactions.amount}), 0)` })
+  const rates = allFxRates();
+  for (const r of db
+    .select({
+      date: transactions.date,
+      amount: transactions.amount,
+      fxRate: transactions.fxRate,
+      currency: accounts.currency,
+    })
     .from(transactions)
+    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(
       and(
         eq(transactions.profileId, profileId),
@@ -437,9 +514,10 @@ export function dailySpending(profileId: number, month: IsoMonth): Paise[] {
         lte(transactions.date, endOfMonth(month)),
       ),
     )
-    .groupBy(day)
-    .all();
-  for (const r of rows) days[Number(r.day) - 1] = r.spending;
+    .all()) {
+    const idx = Number(r.date.slice(8, 10)) - 1;
+    days[idx] = (days[idx] ?? 0) + amountInInr(r, rates);
+  }
   return days;
 }
 
@@ -459,34 +537,37 @@ export function spendingBreakdown(
     gte(transactions.date, startOfMonth(month)),
     lte(transactions.date, endOfMonth(month)),
   );
-  const total = sum(transactions.amount).mapWith(Number);
-  const byCategory = db
-    .select({ id: categories.id, name: categories.name, color: categories.color, value: total })
+  const rates = allFxRates();
+  const rows = db
+    .select({
+      categoryId: categories.id,
+      categoryName: categories.name,
+      categoryColor: categories.color,
+      accountId: accounts.id,
+      accountName: accounts.name,
+      amount: transactions.amount,
+      date: transactions.date,
+      fxRate: transactions.fxRate,
+      currency: accounts.currency,
+    })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(inMonth)
-    .groupBy(categories.id)
-    .orderBy(desc(total))
-    .all()
-    .map((r) => ({
-      key: `c${r.id ?? 0}`,
-      name: r.name ?? 'Uncategorised',
-      value: r.value ?? 0,
-      color: r.color,
-    }));
-  const byAccount = db
-    .select({ id: accounts.id, name: accounts.name, value: total })
-    .from(transactions)
     .leftJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(inMonth)
-    .groupBy(accounts.id)
-    .orderBy(desc(total))
-    .all()
-    .map((r) => ({
-      key: `a${r.id ?? 0}`,
-      name: r.name ?? 'No account',
-      value: r.value ?? 0,
-      color: null,
-    }));
-  return { byCategory, byAccount };
+    .all();
+  const catMap = new Map<string, SpendShare>();
+  const acctMap = new Map<string, SpendShare>();
+  for (const r of rows) {
+    const value = amountInInr(r, rates);
+    const ck = `c${r.categoryId ?? 0}`;
+    const c = catMap.get(ck) ?? { key: ck, name: r.categoryName ?? 'Uncategorised', value: 0, color: r.categoryColor };
+    c.value += value;
+    catMap.set(ck, c);
+    const ak = `a${r.accountId ?? 0}`;
+    const a = acctMap.get(ak) ?? { key: ak, name: r.accountName ?? 'No account', value: 0, color: null };
+    a.value += value;
+    acctMap.set(ak, a);
+  }
+  const byCategory = [...catMap.values()].sort((a, b) => b.value - a.value);
+  const byAccount = [...acctMap.values()].sort((a, b) => b.value - a.value);  return { byCategory, byAccount };
 }

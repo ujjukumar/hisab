@@ -23,6 +23,11 @@ export type MappedInvestmentTxn = {
   syncStatus: 'provisional' | 'settled';
   productType: string;
   exchangeSegment: string;
+  /** Native USD fields for US trades; null for Indian trades. fxRate here is the market rate. */
+  fxRate?: string | null;
+  usdPrice?: string | null;
+  usdAmount?: number | null;
+  usdFees?: number | null;
 };
 
 export type MapResult = {
@@ -42,6 +47,8 @@ type OrderAgg = {
   feesPaise: Paise;
   productType: string;
   exchangeSegment: string;
+  usdValue: Decimal;
+  usdFeesRaw: Decimal;
 };
 
 function toPaise(rupees: Decimal): Paise {
@@ -95,11 +102,15 @@ function aggregateByOrder(fills: readonly DhanTrade[], mode: SyncMode): OrderAgg
 
     let qty = new Decimal(0);
     let valueRupees = new Decimal(0);
+    let usdValue = new Decimal(0);
+    let usdFeesRaw = new Decimal(0);
     for (const f of group) {
       const q = new Decimal(f.tradedQuantity);
       const p = new Decimal(f.tradedPrice);
       qty = qty.plus(q);
       valueRupees = valueRupees.plus(q.times(p));
+      if (f.usdPrice != null) usdValue = usdValue.plus(q.times(f.usdPrice));
+      if (f.usdPrice != null) usdFeesRaw = usdFeesRaw.plus(f.usdFees ?? 0);
     }
     if (qty.lte(0)) continue;
 
@@ -117,6 +128,8 @@ function aggregateByOrder(fills: readonly DhanTrade[], mode: SyncMode): OrderAgg
       feesPaise: sumOrderChargesPaise(group, mode),
       productType: sample.productType.toUpperCase(),
       exchangeSegment: sample.exchangeSegment.toUpperCase(),
+      usdValue,
+      usdFeesRaw,
     });
   }
 
@@ -393,11 +406,20 @@ type OrderSlice = {
   qty: Decimal;
   valueRupees: Decimal;
   feesPaise: Paise;
+  usdValue: Decimal;
+  usdFeesRaw: Decimal;
 };
 
 function orderToSlice(ord: OrderAgg, takeQty?: Decimal): OrderSlice {
   if (!takeQty || takeQty.eq(ord.qty)) {
-    return { ord, qty: ord.qty, valueRupees: ord.valueRupees, feesPaise: ord.feesPaise };
+    return {
+      ord,
+      qty: ord.qty,
+      valueRupees: ord.valueRupees,
+      feesPaise: ord.feesPaise,
+      usdValue: ord.usdValue,
+      usdFeesRaw: ord.usdFeesRaw,
+    };
   }
   const ratio = takeQty.div(ord.qty);
   return {
@@ -405,6 +427,8 @@ function orderToSlice(ord: OrderAgg, takeQty?: Decimal): OrderSlice {
     qty: takeQty,
     valueRupees: ord.valueRupees.times(ratio),
     feesPaise: Math.round(ord.feesPaise * ratio.toNumber()),
+    usdValue: ord.usdValue.times(ratio),
+    usdFeesRaw: ord.usdFeesRaw.times(ratio),
   };
 }
 
@@ -425,8 +449,12 @@ function deliveryNote(s: OrderSlice): string {
     .toFixed(2)} net at ${t.fxRate}`;
 }
 
+const toCents = (usd: Decimal): number =>
+  usd.times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+
 function toDeliveryRow(clientId: string, s: OrderSlice, mode: SyncMode): MappedInvestmentTxn {
   const avgPrice = s.valueRupees.div(s.qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP);
+  const isUs = isUsExchangeSegment(s.ord.exchangeSegment) && s.ord.sampleTrade.usdPrice != null;
   return {
     assetKeyTrade: s.ord.sampleTrade,
     date: s.ord.date,
@@ -442,6 +470,12 @@ function toDeliveryRow(clientId: string, s: OrderSlice, mode: SyncMode): MappedI
     syncStatus: mode === 'eod' ? 'settled' : 'provisional',
     productType: s.ord.productType,
     exchangeSegment: s.ord.exchangeSegment,
+    fxRate: isUs ? (s.ord.sampleTrade.fxRate ?? null) : null,
+    usdPrice: isUs
+      ? s.usdValue.div(s.qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toFixed()
+      : null,
+    usdAmount: isUs ? toCents(s.usdValue) : null,
+    usdFees: isUs ? (mode === 'live' ? 0 : toCents(s.usdFeesRaw)) : null,
   };
 }
 
@@ -501,6 +535,8 @@ function mapDeliveryDayOrders(
           qty: s.qty.minus(rem),
           valueRupees: s.valueRupees.minus(pairedSlice.valueRupees),
           feesPaise: s.feesPaise - pairedSlice.feesPaise,
+          usdValue: s.usdValue.minus(pairedSlice.usdValue),
+          usdFeesRaw: s.usdFeesRaw.minus(pairedSlice.usdFeesRaw),
         });
         rem = new Decimal(0);
       }

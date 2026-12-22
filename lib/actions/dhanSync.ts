@@ -5,6 +5,7 @@ import { Decimal } from 'decimal.js';
 import { revalidatePath } from 'next/cache';
 import { AuthError, requireProfileAccess } from '@/lib/auth/session';
 import {
+  getDhanGlobalFundLimit,
   getDhanGlobalHoldings,
   getDhanGlobalTrades,
   getDhanHoldings,
@@ -36,11 +37,15 @@ import {
   accounts,
   assets,
   brokerSyncRuns,
+  fxRates,
   investmentTransactions,
   transactions,
   type Asset,
   type BrokerSyncRun,
 } from '@/lib/db/schema';
+import { applyFxRates } from '@/lib/actions/applyPrices';
+import { accountBalance } from '@/lib/domain/balances';
+import { usdCentsToPaise, usdPoolRate } from '@/lib/domain/fx';
 import { ACTION_LABELS } from '@/lib/domain/assets';
 import { addDays, isValidDate, today, type IsoDate } from '@/lib/domain/dates';
 import { computeHolding, linkedMoneyRow, type HoldingTxn } from '@/lib/domain/holdings';
@@ -91,6 +96,8 @@ export type DhanPreviewItem = {
   exchangeSegment: string;
   syncStatus: 'provisional' | 'settled';
   usdPrice: string | null;
+  usdAmount: number | null;
+  usdFees: number | null;
   fxRate: string | null;
   status: 'new' | 'update' | 'skip_duplicate' | 'skip_oversell';
   reason: string | null;
@@ -206,12 +213,94 @@ function resolveSyncAccountId(
   return { accountId: walletId, warning: null };
 }
 
+type UsdContext = {
+  accountId: number | null;
+  account: typeof accounts.$inferSelect | null;
+  rate: string | null;
+  flows: {
+    id: number;
+    date: IsoDate;
+    type: 'income' | 'expense' | 'transfer';
+    amount: number;
+    toAmount: number | null;
+    fxRate: string | null;
+    accountId: number | null;
+    toAccountId: number | null;
+  }[];
+};
+
+/** The US Money account for a profile and its running USD cost-pool rate (null for an INR account). */
+function usdContextForProfile(profileId: number, usAccountIdArg?: number | null): UsdContext {
+  const all = db.select().from(accounts).where(eq(accounts.profileId, profileId)).all();
+  let accountId: number | null = null;
+  if (typeof usAccountIdArg === 'number') accountId = usAccountIdArg;
+  else if (usAccountIdArg === undefined) {
+    const found = all.find(
+      (a) => a.archived === 0 && /dhan.*usa|usa.*dhan/i.test(a.name.trim()),
+    );
+    accountId = found?.id ?? null;
+  }
+  const account = accountId === null ? null : (all.find((a) => a.id === accountId) ?? null);
+  const flows = db
+    .select({
+      id: transactions.id,
+      date: transactions.date,
+      type: transactions.type,
+      amount: transactions.amount,
+      toAmount: transactions.toAmount,
+      fxRate: transactions.fxRate,
+      accountId: transactions.accountId,
+      toAccountId: transactions.toAccountId,
+    })
+    .from(transactions)
+    .where(eq(transactions.profileId, profileId))
+    .all();
+  if (!account || account.currency !== 'USD') return { accountId, account, rate: null, flows };
+  const latest = db
+    .select({ rate: fxRates.rate })
+    .from(fxRates)
+    .orderBy(desc(fxRates.date))
+    .limit(1)
+    .get();
+  return {
+    accountId,
+    account,
+    rate: usdPoolRate(account, all, flows, latest?.rate ?? null),
+    flows,
+  };
+}
+
+/** Reprice US rows from their native dollars at the USD cost-pool rate (market rate when no pool). */
+function applyUsCostRate(rows: MappedInvestmentTxn[], costRate: string | null): void {
+  for (const r of rows) {
+    if (!isUsExchangeSegment(r.exchangeSegment) || r.usdAmount == null || r.usdPrice == null) {
+      continue;
+    }
+    const rate = costRate ?? r.fxRate;
+    if (!rate) continue;
+    const usdFees = r.usdFees ?? 0;
+    r.fxRate = rate;
+    r.price = new Decimal(r.usdPrice)
+      .times(rate)
+      .toDecimalPlaces(6, Decimal.ROUND_HALF_UP)
+      .toFixed();
+    r.amount = usdCentsToPaise(r.usdAmount, rate);
+    r.fees = usdCentsToPaise(usdFees, rate);
+    const netCents = r.action === 'sell' ? r.usdAmount - usdFees : r.usdAmount + usdFees;
+    const orderId = r.externalId.split(':order:')[1] ?? r.assetKeyTrade.orderId;
+    r.note = `Dhan US order ${orderId}. $${new Decimal(r.usdPrice).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)}/unit, $${new Decimal(netCents).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)} net at ${rate}`;
+  }
+}
+
 function upsertLinkedMoneyTxn(
   tx: Db,
   profileId: number,
   invId: number,
   assetName: string,
-  r: Pick<MappedInvestmentTxn, 'date' | 'action' | 'amount' | 'fees' | 'note'>,
+  r: Pick<
+    MappedInvestmentTxn,
+    'date' | 'action' | 'amount' | 'fees' | 'note' | 'fxRate' | 'usdAmount' | 'usdFees'
+  >,
   linkedAccountId: number | null,
   actionChanged: boolean,
   nowIso: string,
@@ -227,7 +316,24 @@ function upsertLinkedMoneyTxn(
     : linkedAccountId;
   if (!targetAccountId) return;
 
-  const moneyRow = linkedMoneyRow(r, targetAccountId, linked?.categoryId ?? null);
+  const targetAccount = tx
+    .select({ currency: accounts.currency })
+    .from(accounts)
+    .where(and(eq(accounts.id, targetAccountId), eq(accounts.profileId, profileId)))
+    .get();
+  const nativeUsd = targetAccount?.currency === 'USD' && r.usdAmount != null;
+  const baseRow = nativeUsd
+    ? linkedMoneyRow(
+        { action: r.action, amount: r.usdAmount!, fees: r.usdFees ?? 0 },
+        targetAccountId,
+        linked?.categoryId ?? null,
+      )
+    : linkedMoneyRow(r, targetAccountId, linked?.categoryId ?? null);
+  const moneyRow = {
+    ...baseRow,
+    fxRate: nativeUsd ? (r.fxRate ?? null) : null,
+    toAmount: null as number | null,
+  };
   if (moneyRow.amount <= 0) {
     if (linked) {
       tx.delete(transactions)
@@ -321,7 +427,7 @@ async function fetchUsTradesForSync(
   mode: SyncMode,
   fromDate: IsoDate,
   toDate: IsoDate,
-): Promise<{ trades: DhanTrade[]; warnings: string[] }> {
+): Promise<{ trades: DhanTrade[]; warnings: string[]; fxRates: Map<IsoDate, string> }> {
   let raw: DhanGlobalTrade[];
   try {
     raw = await getDhanGlobalTrades(account);
@@ -329,11 +435,11 @@ async function fetchUsTradesForSync(
     const msg = error instanceof Error ? error.message : 'Dhan Global Stocks API failed.';
     // Accounts without US onboarding don't need a warning on every sync.
     if (/INX-\d+|not\s+(?:onboarded|enabled|activated|available)/i.test(msg)) {
-      return { trades: [], warnings: [] };
+      return { trades: [], warnings: [], fxRates: new Map() };
     }
-    return { trades: [], warnings: [`US stocks skipped: ${msg}`] };
+    return { trades: [], warnings: [`US stocks skipped: ${msg}`], fxRates: new Map() };
   }
-  if (!raw.length) return { trades: [], warnings: [] };
+  if (!raw.length) return { trades: [], warnings: [], fxRates: new Map() };
 
   const filtered = raw.filter((t) => {
     const date = (t.tradeDate ?? '').trim();
@@ -343,7 +449,7 @@ async function fetchUsTradesForSync(
     }
     return date >= fromDate && date <= toDate;
   });
-  if (!filtered.length) return { trades: [], warnings: [] };
+  if (!filtered.length) return { trades: [], warnings: [], fxRates: new Map() };
 
   let instruments: Map<string, DhanUsInstrument>;
   try {
@@ -372,6 +478,7 @@ async function fetchUsTradesForSync(
     return {
       trades: [],
       warnings: ["US stocks skipped: couldn't load Dhan's US instrument list."],
+      fxRates: new Map(),
     };
   }
 
@@ -392,9 +499,10 @@ async function fetchUsTradesForSync(
           error instanceof Error ? error.message : 'Could not fetch the USD/INR rate.'
         }`,
       ],
+      fxRates: new Map(),
     };
   }
-  return normalizeUsTrades(filtered, instruments, fxRates);
+  return { ...normalizeUsTrades(filtered, instruments, fxRates), fxRates };
 }
 
 async function fetchRawTradesForSync(
@@ -402,7 +510,7 @@ async function fetchRawTradesForSync(
   mode: SyncMode,
   fromDate: IsoDate,
   toDate: IsoDate,
-): Promise<{ rawTrades: DhanTrade[]; warnings: string[] }> {
+): Promise<{ rawTrades: DhanTrade[]; warnings: string[]; fxRates: Map<IsoDate, string> }> {
   let rawTrades =
     mode === 'live'
       ? await getDhanTodayTrades(account)
@@ -434,7 +542,7 @@ async function fetchRawTradesForSync(
   }
 
   const us = await fetchUsTradesForSync(account, mode, fromDate, toDate);
-  return { rawTrades: [...rawTrades, ...us.trades], warnings: us.warnings };
+  return { rawTrades: [...rawTrades, ...us.trades], warnings: us.warnings, fxRates: us.fxRates };
 }
 
 async function fetchAndMapForAccount(
@@ -479,6 +587,7 @@ async function fetchAndMapForAccount(
   }
 
   const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
+  applyUsCostRate(mapped.rows, usdContextForProfile(account.profileId, undefined).rate);
   mapped.warnings.unshift(...tradeWarnings);
   return { fromDate, toDate, prevSynced, profileAssets, mapped };
 }
@@ -620,7 +729,9 @@ export async function previewDhanSync(input: {
             r.assetKeyTrade.usdPrice != null
               ? new Decimal(r.assetKeyTrade.usdPrice).toFixed(2)
               : null,
-          fxRate: r.assetKeyTrade.fxRate ?? null,
+          usdAmount: r.usdAmount ?? null,
+          usdFees: r.usdFees ?? null,
+          fxRate: r.fxRate ?? r.assetKeyTrade.fxRate ?? null,
         };
 
         const existing = existingByExt.get(r.externalId);
@@ -707,12 +818,13 @@ async function runSyncForAccount(
         : defaultFrom;
 
   try {
-    const { rawTrades, warnings: tradeWarnings } = await fetchRawTradesForSync(
+    const { rawTrades, warnings: tradeWarnings, fxRates: fetchedFx } = await fetchRawTradesForSync(
       account,
       mode,
       fromDate,
       toDate,
     );
+    if (fetchedFx.size) applyFxRates(db, fetchedFx);
 
     // Build initial held map for F&O symbol lookup
     const profileAssets = db
@@ -736,6 +848,65 @@ async function runSyncForAccount(
     mapped.warnings.unshift(...tradeWarnings);
     if (approvedExternalIds) {
       mapped.rows = mapped.rows.filter((r) => approvedExternalIds.has(r.externalId));
+    }
+
+    // US rows: price them at the USD account's running cost-pool rate, then reconcile
+    // Dhan's actual cash (its trade API can omit a few cents of charges).
+    const usRowsAll = mapped.rows.filter(
+      (r) => isUsExchangeSegment(r.exchangeSegment) && r.usdAmount != null,
+    );
+    if (usRowsAll.length) {
+      const ctx = usdContextForProfile(account.profileId, usLinkedAccountIdArg);
+      applyUsCostRate(mapped.rows, ctx.rate);
+      if (ctx.account?.currency === 'USD' && ctx.accountId !== null) {
+        try {
+          const fund = await getDhanGlobalFundLimit(account);
+          const actual = fund.actualCash ?? fund.availableCash;
+          if (actual != null && Number.isFinite(actual)) {
+            const existingIds = new Set(
+              db
+                .select({ externalId: investmentTransactions.externalId })
+                .from(investmentTransactions)
+                .where(eq(investmentTransactions.profileId, account.profileId))
+                .all()
+                .map((r) => r.externalId)
+                .filter((v): v is string => Boolean(v)),
+            );
+            const allNew = usRowsAll.every((r) => !existingIds.has(r.externalId));
+            if (allNew) {
+              const effect = usRowsAll.reduce((sum, r) => {
+                const fees = r.usdFees ?? 0;
+                return sum + (r.action === 'buy' ? -(r.usdAmount! + fees) : r.usdAmount! - fees);
+              }, 0);
+              const expected = accountBalance(ctx.account, ctx.flows, today()) + effect;
+              const gap = expected - Math.round(actual * 100);
+              if (gap > 0) {
+                const weights = usRowsAll.map((r) => Math.abs(r.usdAmount!));
+                const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+                let handed = 0;
+                usRowsAll.forEach((r, i) => {
+                  const share =
+                    i === usRowsAll.length - 1
+                      ? gap - handed
+                      : Math.floor((gap * weights[i]!) / totalWeight);
+                  handed += share;
+                  r.usdFees = (r.usdFees ?? 0) + share;
+                });
+                applyUsCostRate(mapped.rows, ctx.rate);
+                mapped.warnings.push(
+                  `Allocated $${(gap / 100).toFixed(2)} of extra Dhan US charges shown in its cash balance.`,
+                );
+              } else if (gap < 0) {
+                mapped.warnings.push(
+                  `Dhan US cash is $${(Math.abs(gap) / 100).toFixed(2)} more than these trades explain.`,
+                );
+              }
+            }
+          }
+        } catch {
+          // Cash reconciliation is best-effort; the trades still import.
+        }
+      }
     }
     const warnings = [...mapped.warnings];
     let imported = 0;
@@ -842,6 +1013,10 @@ async function runSyncForAccount(
                 sellPrice: r.sellPrice,
                 amount: r.amount,
                 fees: r.fees,
+                fxRate: r.fxRate ?? null,
+                usdPrice: r.usdPrice ?? null,
+                usdAmount: r.usdAmount ?? null,
+                usdFees: r.usdFees ?? null,
                 note: r.note,
                 source: r.source,
                 externalId: r.externalId,
@@ -877,6 +1052,10 @@ async function runSyncForAccount(
                 sellPrice: r.sellPrice,
                 amount: r.amount,
                 fees: r.fees,
+                fxRate: r.fxRate ?? null,
+                usdPrice: r.usdPrice ?? null,
+                usdAmount: r.usdAmount ?? null,
+                usdFees: r.usdFees ?? null,
                 note: r.note,
                 syncStatus: r.syncStatus,
                 productType: r.productType,

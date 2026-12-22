@@ -102,10 +102,10 @@ const accountColumns: Column<FamilyAccountRow>[] = [
     key: 'balance',
     header: 'Balance',
     sortable: true,
-    sortValue: (a) => a.balance,
+    sortValue: (a) => a.balanceInr,
     cell: (a) => (
-      <Amount tone={a.balance < 0 ? 'neg' : ''}>
-        {a.balance < 0 ? `${MINUS}${formatAmount(Math.abs(a.balance))}` : formatAmount(a.balance)}
+      <Amount tone={a.balanceInr < 0 ? 'neg' : ''}>
+        {a.balanceInr < 0 ? `${MINUS}${formatAmount(Math.abs(a.balanceInr))}` : formatAmount(a.balanceInr)}
       </Amount>
     ),
   },

@@ -37,11 +37,28 @@ export async function saveAccount(id: number | null, formData: FormData): Promis
   const result = db.transaction((tx): ActionResult => {
     if (existingId) {
       const owned = tx
-        .select({ id: accounts.id })
+        .select({ id: accounts.id, currency: accounts.currency })
         .from(accounts)
         .where(and(eq(accounts.id, existingId.data), eq(accounts.profileId, profileId)))
         .get();
       if (!owned) return failed('That account no longer exists.');
+      if (owned.currency !== a.currency) {
+        const used = tx
+          .select({ id: transactions.id })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.profileId, profileId),
+              or(eq(transactions.accountId, owned.id), eq(transactions.toAccountId, owned.id)),
+            ),
+          )
+          .get();
+        if (used)
+          return failed(
+            'This account has transactions, so its currency cannot be changed.',
+            'currency',
+          );
+      }
     }
 
     const clash = tx

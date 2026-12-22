@@ -1,7 +1,7 @@
 import { Rows, type Row } from '@/components/Rows/Rows';
 import { CARD_DUE_DAYS, nextDueDate } from '@/lib/domain/attention';
 import { daysBetween, type IsoDate } from '@/lib/domain/dates';
-import { formatDay, formatINR } from '@/lib/domain/format';
+import { formatDay, formatINR, formatUSD } from '@/lib/domain/format';
 import type { Paise } from '@/lib/domain/money';
 import type { AccountRow } from '@/lib/queries/money';
 import { ACCOUNT_TYPE_LABELS } from '@/lib/validation/money';
@@ -32,7 +32,7 @@ function toAccountRow(a: AccountRow, asOf: IsoDate, groupLabel?: string): Row {
   if (a.type === 'card' && a.dueDay) {
     const due = nextDueDate(asOf, a.dueDay);
     const days = daysBetween(asOf, due);
-    if (a.balance < 0 && days <= CARD_DUE_DAYS) {
+    if (a.balanceInr < 0 && days <= CARD_DUE_DAYS) {
       pill = {
         label: days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${formatDay(due)}`,
         tone: 'warn',
@@ -48,8 +48,8 @@ function toAccountRow(a: AccountRow, asOf: IsoDate, groupLabel?: string): Row {
     name: a.name,
     sub,
     pill,
-    amount: formatINR(a.balance),
-    tone: a.balance < 0 && a.type !== 'card' ? 'neg' : a.type === 'card' && a.balance < 0 ? 'muted' : '',
+    amount: a.currency === 'USD' ? formatUSD(a.balance / 100) : formatINR(a.balanceInr),
+    tone: a.balanceInr < 0 && a.type !== 'card' ? 'neg' : a.type === 'card' && a.balanceInr < 0 ? 'muted' : '',
   };
 }
 
@@ -78,7 +78,7 @@ export function AccountsGroups({
   };
 
   const filtered = accounts.filter(matchesFilter);
-  const isDust = (a: AccountRow) => a.type !== 'card' && Math.abs(a.balance) <= DUST_PAISE;
+  const isDust = (a: AccountRow) => a.type !== 'card' && Math.abs(a.balanceInr) <= DUST_PAISE;
 
   const dust = filter === 'all' ? filtered.filter(isDust) : [];
   const active = filter === 'all' ? filtered.filter((a) => !isDust(a)) : filtered;
@@ -105,13 +105,13 @@ export function AccountsGroups({
     return <p className={styles.empty}>No accounts in this view.</p>;
   }
 
-  const dustTotal = dust.reduce((sum, a) => sum + a.balance, 0);
-  const filteredTotal = filtered.reduce((sum, a) => sum + a.balance, 0);
+  const dustTotal = dust.reduce((sum, a) => sum + a.balanceInr, 0);
+  const filteredTotal = filtered.reduce((sum, a) => sum + a.balanceInr, 0);
 
   return (
     <div className={styles.wrap}>
       {groups.map((g) => {
-        const subtotal = g.items.reduce((sum, a) => sum + a.balance, 0);
+        const subtotal = g.items.reduce((sum, a) => sum + a.balanceInr, 0);
         return (
           <details key={g.key} className={styles.group} open>
             <summary className={styles.summary}>

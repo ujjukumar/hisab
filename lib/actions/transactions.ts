@@ -9,10 +9,12 @@ import {
   accounts,
   assets,
   categories,
+  fxRates,
   investmentTransactions,
   transactions,
   type InvestmentTransaction,
 } from '@/lib/db/schema';
+import { fxForDate, impliedFxRate, usdPoolRate } from '@/lib/domain/fx';
 import { unitsProblem } from '@/lib/queries/investments';
 import { keepForUndo, takeUndo } from '@/lib/undo';
 import {
@@ -90,10 +92,62 @@ export async function saveTransaction(
   const result = db.transaction((tx): ActionResult => {
     const problem = checkReferences(tx, profileId, t);
     if (problem) return problem;
+
+    const accountRows = tx
+      .select()
+      .from(accounts)
+      .where(eq(accounts.profileId, profileId))
+      .all();
+    const byId = new Map(accountRows.map((a) => [a.id, a]));
+    const rates = new Map(
+      tx
+        .select({ date: fxRates.date, rate: fxRates.rate })
+        .from(fxRates)
+        .all()
+        .map((r) => [r.date, r.rate] as const),
+    );
+    let toAmount: number | null = null;
+    let fxRate: string | null = null;
+    if (t.type === 'transfer' && t.accountId && t.toAccountId) {
+      const from = byId.get(t.accountId);
+      const to = byId.get(t.toAccountId);
+      if (from && to && from.currency !== to.currency) {
+        if (!t.toAmount)
+          return failed('Enter the amount received in the destination account.', 'toAmount');
+        toAmount = t.toAmount;
+        fxRate = impliedFxRate(from.currency, t.amount, toAmount);
+      } else if (t.toAmount && from && to && from.currency === to.currency) {
+        return failed('Both accounts use the same currency, so leave the received amount empty.', 'toAmount');
+      }
+    } else if (t.type !== 'transfer' && t.accountId) {
+      const acct = byId.get(t.accountId);
+      if (acct?.currency === 'USD') {
+        const flows = tx
+          .select({
+            id: transactions.id,
+            date: transactions.date,
+            type: transactions.type,
+            amount: transactions.amount,
+            toAmount: transactions.toAmount,
+            fxRate: transactions.fxRate,
+            accountId: transactions.accountId,
+            toAccountId: transactions.toAccountId,
+          })
+          .from(transactions)
+          .where(eq(transactions.profileId, profileId))
+          .all();
+        fxRate =
+          usdPoolRate(acct, accountRows, flows, fxForDate(rates, t.date), {
+            beforeDate: t.date as never,
+          }) ?? fxForDate(rates, t.date);
+      }
+    }
+    const values = { ...t, toAmount, fxRate };
+
     if (!existingId) {
       const row = tx
         .insert(transactions)
-        .values({ ...t, profileId })
+        .values({ ...values, profileId })
         .returning({ id: transactions.id })
         .get();
       return { ok: true, id: row.id };
@@ -106,7 +160,7 @@ export async function saveTransaction(
     if (!current) return failed('That transaction no longer exists.');
     if (current.investmentTxnId) return failed(LINKED);
     tx.update(transactions)
-      .set({ ...t, updatedAt: new Date().toISOString() })
+      .set({ ...values, updatedAt: new Date().toISOString() })
       .where(and(eq(transactions.id, current.id), eq(transactions.profileId, profileId)))
       .run();
     return { ok: true, id: current.id };

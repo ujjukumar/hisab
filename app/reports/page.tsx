@@ -123,7 +123,7 @@ export default async function ReportsPage({
   const sortKeys = ['name', 'total', ...r.months];
   const spendingSort = tableSortFromParams(search, sortKeys, 'spendingSort', 'spendingDir');
   const incomeSort = tableSortFromParams(search, sortKeys, 'incomeSort', 'incomeDir');
-  const accounts = listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }));
+  const accounts = listAccounts(profileId).map(({ id, name, archived, currency }) => ({ id, name, archived, currency }));
 
   return (
     <TransactionDrawerProvider

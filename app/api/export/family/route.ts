@@ -54,7 +54,7 @@ export async function GET() {
         cell(a.note),
         '',
         '',
-        rupees(a.balance),
+        rupees(a.balanceInr),
         '',
       ].join(','),
     ),

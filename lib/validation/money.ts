@@ -62,10 +62,22 @@ const amount = (parse: typeof parsePaise, emptyMessage: string, emptyValue?: num
 
 export const TRANSACTION_TYPES = ['expense', 'income', 'transfer'] as const;
 
+const optionalAmount = z.preprocess(
+  (v) => (v === '' || v == null ? null : v),
+  z.string().transform((s, ctx) => {
+    const r = parsePositivePaise(s);
+    if (r.ok) return r.value;
+    ctx.addIssue({ code: 'custom', message: r.message });
+    return z.NEVER;
+  }).nullable(),
+);
+
 export const transactionSchema = z
   .object({
     type: z.enum(TRANSACTION_TYPES, 'Choose spending, income or transfer.'),
     amount: amount(parsePositivePaise, 'Enter an amount greater than zero.'),
+    /** Cross-currency transfer only: what the destination received, in its currency. */
+    toAmount: optionalAmount,
     date: z.string().refine(isValidDate, 'Pick a date for this transaction.'),
     categoryId: optionalId,
     accountId: optionalId,
@@ -87,7 +99,9 @@ export const transactionSchema = z
     }
   })
   .transform((t) =>
-    t.type === 'transfer' ? { ...t, categoryId: null } : { ...t, toAccountId: null },
+    t.type === 'transfer'
+      ? { ...t, categoryId: null }
+      : { ...t, toAccountId: null, toAmount: null },
   );
 
 export type TransactionInput = z.infer<typeof transactionSchema>;
@@ -105,6 +119,7 @@ export const ACCOUNT_TYPE_LABELS: Record<(typeof ACCOUNT_TYPES)[number], string>
 export const accountSchema = z.object({
   name: requiredText(60, 'Give the account a name.'),
   type: z.enum(ACCOUNT_TYPES, 'Choose the kind of account.'),
+  currency: z.enum(['INR', 'USD'], 'Choose rupees or US dollars.').default('INR'),
   // Signed: money owed on a card is negative. Empty means zero.
   openingBalance: amount(parsePaise, '', 0),
   openingDate: z.string().refine(isValidDate, 'Pick the date the opening balance is from.'),

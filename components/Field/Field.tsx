@@ -110,13 +110,14 @@ export function AmountField({
   invalid,
   className = '',
   name,
+  currency = '₹',
   ...rest
-}: Base & InputHTMLAttributes<HTMLInputElement>) {
+}: Base & InputHTMLAttributes<HTMLInputElement> & { currency?: string }) {
   const fieldId = id ?? `f-${name}`;
   return (
     <Shell id={fieldId} label={label} invalid={invalid} className={`${styles.amount} ${className}`}>
       <span className={styles.currency} aria-hidden="true">
-        ₹
+        {currency}
       </span>
       <input
         id={fieldId}

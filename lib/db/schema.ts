@@ -100,6 +100,8 @@ export const accounts = sqliteTable(
       .references(() => profiles.id),
     name: text('name').notNull(),
     type: text('type', { enum: ['bank', 'card', 'cash', 'wallet', 'other'] }).notNull(),
+    /** The currency amounts in this account are kept in; minor units are paise or cents. */
+    currency: text('currency', { enum: ['INR', 'USD'] }).notNull().default('INR'),
     openingBalance: integer('opening_balance').notNull().default(0),
     openingDate: text('opening_date').notNull(),
     note: text('note'),
@@ -167,6 +169,14 @@ export const investmentTransactions = sqliteTable(
     /** For an intraday trade, sale value − purchase value, so negative for a loss. */
     amount: integer('amount'),
     fees: integer('fees').notNull().default(0),
+    /** For a USD asset: the INR-per-USD cost rate behind price/amount/fees. */
+    fxRate: text('fx_rate'),
+    /** For a USD asset: the original dollar unit price. */
+    usdPrice: text('usd_price'),
+    /** For a USD asset: gross value in USD cents (fees excluded). */
+    usdAmount: integer('usd_amount'),
+    /** For a USD asset: fees in USD cents. */
+    usdFees: integer('usd_fees'),
     splitFrom: integer('split_from'),
     splitTo: integer('split_to'),
     note: text('note'),
@@ -193,7 +203,12 @@ export const transactions = sqliteTable(
       .references(() => profiles.id),
     date: text('date').notNull(),
     type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
+    /** In the primary account's currency minor units (accountId, else toAccountId). */
     amount: integer('amount').notNull(),
+    /** Cross-currency transfer: what the destination account received, in its minor units. */
+    toAmount: integer('to_amount'),
+    /** INR per USD for a cross-currency row, a USD-account income/expense, or a USD linked row. */
+    fxRate: text('fx_rate'),
     accountId: integer('account_id').references(() => accounts.id),
     toAccountId: integer('to_account_id').references(() => accounts.id),
     categoryId: integer('category_id').references(() => categories.id),
@@ -311,6 +326,14 @@ export const prices = sqliteTable(
   (t) => [primaryKey({ columns: [t.assetId, t.date] })],
 );
 
+export const fxRates = sqliteTable('fx_rates', {
+  date: text('date').primaryKey(),
+  /** Rupees per US dollar on that day. */
+  rate: text('rate').notNull(),
+  source: text('source', { enum: ['auto', 'manual'] }).notNull().default('auto'),
+  ...stamps,
+});
+
 export const benchmarks = sqliteTable('benchmarks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
@@ -425,6 +448,7 @@ export type Budget = typeof budgets.$inferSelect;
 export type Asset = typeof assets.$inferSelect;
 export type InvestmentTransaction = typeof investmentTransactions.$inferSelect;
 export type Price = typeof prices.$inferSelect;
+export type FxRate = typeof fxRates.$inferSelect;
 export type Valuation = typeof valuations.$inferSelect;
 export type BrokerSyncRun = typeof brokerSyncRuns.$inferSelect;
 export type BrokerOrder = typeof brokerOrders.$inferSelect;

@@ -18,6 +18,7 @@ import {
 } from './dates';
 import { accountBalance, type Flow, type OpeningBalance } from './balances';
 import { formatDate, formatDay } from './format';
+import { fxForDate, usdCentsToPaise } from './fx';
 import type { Paise } from './money';
 import { buildPortfolio, type HoldingRow, type PortfolioData } from './portfolio';
 import { annualReturn, type CashFlow } from './xirr';
@@ -89,10 +90,11 @@ export type NetWorthPoint = { date: IsoDate; accounts: Paise; investments: Paise
 /** Net worth at historical account, transaction, and sampled valuation dates. */
 export function netWorthSeries(
   data: PortfolioData,
-  accounts: (OpeningBalance & { archived: boolean })[],
+  accounts: (OpeningBalance & { archived: boolean; currency?: 'INR' | 'USD' })[],
   flows: Flow[],
   to: IsoDate,
   from: IsoDate | null = null,
+  fxRates: ReadonlyMap<IsoDate, string> = new Map(),
 ): NetWorthPoint[] {
   const active = accounts.filter((account) => !account.archived && account.openingDate <= to);
   const first = [...active.map((account) => account.openingDate), ...data.txns.map((txn) => txn.date)].sort()[0];
@@ -109,7 +111,12 @@ export function netWorthSeries(
   }
   return [...dates].sort().map((date) => {
     const accountValue = active.filter((account) => account.openingDate <= date)
-      .reduce((sum, account) => sum + accountBalance(account, flows, date), 0);
+      .reduce((sum, account) => {
+        const balance = accountBalance(account, flows, date);
+        if (account.currency !== 'USD') return sum + balance;
+        const rate = fxForDate(fxRates, date);
+        return sum + (rate ? usdCentsToPaise(balance, rate) : balance);
+      }, 0);
     const investments = buildPortfolio(data, date).reduce((sum, row) => sum + row.value, 0);
     return { date, accounts: accountValue, investments, worth: accountValue + investments };
   });

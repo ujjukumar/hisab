@@ -9,11 +9,14 @@ import {
   accounts,
   assets,
   categories,
+  fxRates,
   investmentTransactions,
   prices,
   transactions,
   valuations,
 } from '@/lib/db/schema';
+import { Decimal } from 'decimal.js';
+import { fxForDate, paiseToUsdCents, usdPoolRate } from '@/lib/domain/fx';
 import { ACTION_LABELS, actionsFor } from '@/lib/domain/assets';
 import { isValidDate, today } from '@/lib/domain/dates';
 import { computeHolding, isSold, linkedMoneyRow } from '@/lib/domain/holdings';
@@ -120,16 +123,97 @@ export async function saveInvestmentTxn(
       return failed('You only hold 0 units on that date.', 'units');
     }
 
-    if (
-      t.accountId &&
-      !tx
-        .select({ id: accounts.id })
-        .from(accounts)
-        .where(and(eq(accounts.id, t.accountId), eq(accounts.profileId, profileId)))
-        .get()
-    ) {
+    const linkedAccount =
+      t.accountId
+        ? tx
+            .select()
+            .from(accounts)
+            .where(and(eq(accounts.id, t.accountId), eq(accounts.profileId, profileId)))
+            .get()
+        : null;
+    if (t.accountId && !linkedAccount) {
       return failed('That account no longer exists. Choose another.', 'accountId');
     }
+
+    // USD assets keep INR cost above; also store the native dollars and the cost rate
+    // behind them (the USD account's running pool average, else its existing/daily rate).
+    const assetCurrency = asset?.currency ?? newAsset?.data?.currency ?? 'INR';
+    const isUsd = assetCurrency === 'USD';
+    let usdRate: string | null = null;
+    let usdPrice: string | null = null;
+    let usdAmount: number | null = null;
+    let usdFees: number | null = null;
+    if (isUsd) {
+      const unchanged =
+        current &&
+        current.fxRate &&
+        current.price === t.price &&
+        current.amount === t.amount &&
+        current.fees === t.fees;
+      if (unchanged) {
+        usdRate = current.fxRate;
+        usdPrice = current.usdPrice;
+        usdAmount = current.usdAmount;
+        usdFees = current.usdFees;
+      } else {
+        const rates = new Map(
+          tx
+            .select({ date: fxRates.date, rate: fxRates.rate })
+            .from(fxRates)
+            .all()
+            .map((r) => [r.date, r.rate] as const),
+        );
+        const daily = fxForDate(rates, t.date);
+        let rate: string | null = null;
+        if (linkedAccount?.currency === 'USD') {
+          const profileAccounts = tx
+            .select()
+            .from(accounts)
+            .where(eq(accounts.profileId, profileId))
+            .all();
+          const flows = tx
+            .select({
+              id: transactions.id,
+              date: transactions.date,
+              type: transactions.type,
+              amount: transactions.amount,
+              toAmount: transactions.toAmount,
+              fxRate: transactions.fxRate,
+              accountId: transactions.accountId,
+              toAccountId: transactions.toAccountId,
+            })
+            .from(transactions)
+            .where(eq(transactions.profileId, profileId))
+            .all();
+          const linkedRow = current
+            ? tx
+                .select({ id: transactions.id })
+                .from(transactions)
+                .where(
+                  and(
+                    eq(transactions.investmentTxnId, current.id),
+                    eq(transactions.profileId, profileId),
+                  ),
+                )
+                .get()
+            : null;
+          rate = usdPoolRate(linkedAccount, profileAccounts, flows, daily, {
+            beforeDate: t.date,
+            excludeId: linkedRow?.id,
+          });
+        }
+        usdRate = rate ?? current?.fxRate ?? daily;
+        if (!usdRate) {
+          return failed('No USD/INR rate is stored for this date yet. Fetch past prices first.', 'price');
+        }
+        usdPrice = t.price
+          ? new Decimal(t.price).div(usdRate).toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toFixed()
+          : null;
+        usdAmount = t.amount != null ? paiseToUsdCents(t.amount, usdRate) : null;
+        usdFees = paiseToUsdCents(t.fees, usdRate);
+      }
+    }
+    const finalValues = { ...values, fxRate: usdRate, usdPrice, usdAmount, usdFees };
     let categoryId: number | null = null;
     if (t.accountId && (t.action === 'dividend' || t.action === 'interest')) {
       const name = t.action === 'dividend' ? 'Dividends' : 'Interest';
@@ -166,7 +250,7 @@ export async function saveInvestmentTxn(
     let invId: number;
     if (current) {
       tx.update(investmentTransactions)
-        .set({ ...values, assetId, updatedAt: now() })
+        .set({ ...finalValues, assetId, updatedAt: now() })
         .where(
           and(
             eq(investmentTransactions.id, current.id),
@@ -178,7 +262,7 @@ export async function saveInvestmentTxn(
     } else {
       invId = tx
         .insert(investmentTransactions)
-        .values({ ...values, profileId, assetId })
+        .values({ ...finalValues, profileId, assetId })
         .returning({ id: investmentTransactions.id })
         .get().id;
     }
@@ -197,7 +281,20 @@ export async function saveInvestmentTxn(
           .run();
       }
     } else {
-      const row = { ...linkedMoneyRow(t, t.accountId, categoryId), date: t.date };
+      const native =
+        isUsd && linkedAccount?.currency === 'USD' && usdAmount !== null
+          ? linkedMoneyRow(
+              { action: t.action, amount: usdAmount, fees: usdFees ?? 0 },
+              t.accountId,
+              categoryId,
+            )
+          : null;
+      const row = {
+        ...(native ?? linkedMoneyRow(t, t.accountId, categoryId)),
+        date: t.date,
+        fxRate: native ? usdRate : null,
+        toAmount: null,
+      };
       const description = `${ACTION_LABELS[t.action]}, ${assetName}`;
       if (linked) {
         // Keep the owner's wording unless the action changed.

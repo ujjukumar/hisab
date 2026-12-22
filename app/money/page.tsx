@@ -18,7 +18,7 @@ import {
   TransactionRowMenu,
 } from '@/components/TransactionDrawer/TransactionDrawer';
 import { currentMonth, endOfMonth, monthLabel, startOfMonth } from '@/lib/domain/dates';
-import { formatAmount, formatDate, MINUS } from '@/lib/domain/format';
+import { formatAmount, formatDate, formatUSD, MINUS } from '@/lib/domain/format';
 import {
   listAccounts,
   listCategories,
@@ -32,6 +32,10 @@ import {
 } from '@/lib/queries/money';
 
 const INVESTMENTS = 'Investments';
+
+/** Minor units in an account's currency: $ for a USD account, plain rupees otherwise. */
+const fmtMinor = (minor: number, currency: string | null | undefined): string =>
+  currency === 'USD' ? formatUSD(minor / 100) : formatAmount(minor);
 
 const columns: Column<TxnRow>[] = [
   {
@@ -87,19 +91,29 @@ const columns: Column<TxnRow>[] = [
     header: 'Amount',
     sortable: true,
     sortValue: (t) => t.amount,
-    cell: (t) =>
-      t.type === 'income' ? (
-        <Amount tone="pos">+{formatAmount(t.amount)}</Amount>
+    cell: (t) => {
+      const primaryCurrency = t.accountCurrency ?? t.toAccountCurrency;
+      const shown = fmtMinor(t.amount, primaryCurrency);
+      return t.type === 'income' ? (
+        <Amount tone="pos">+{shown}</Amount>
       ) : t.type === 'expense' ? (
         <Amount>
           {MINUS}
-          {formatAmount(t.amount)}
+          {shown}
         </Amount>
       ) : (
-        <Amount tone="muted" sub={`to ${t.toAccountName ?? INVESTMENTS}`}>
-          {formatAmount(t.amount)}
+        <Amount
+          tone="muted"
+          sub={`to ${t.toAccountName ?? INVESTMENTS}${
+            t.toAmount != null
+              ? ` · ${fmtMinor(t.toAmount, t.toAccountCurrency)} received`
+              : ''
+          }`}
+        >
+          {shown}
         </Amount>
-      ),
+      );
+    },
   },
 ];
 
@@ -139,7 +153,7 @@ export default async function TransactionsPage({
           q: f.q,
         }}
         defaults={defaults}
-        accounts={listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }))}
+        accounts={listAccounts(profileId).map(({ id, name, archived, currency }) => ({ id, name, archived, currency }))}
         categories={listCategories(profileId)}
       />
 
@@ -209,8 +223,9 @@ export default async function TransactionsPage({
         </p>
       )}
       <p className="footnote">
-        All amounts in ₹. Transfers move money between your own accounts, so they don&apos;t count
-        as income or spending.
+        Amounts are in each account&apos;s currency ($ for a USD account); the income and spending
+        totals are in ₹. Transfers move money between your own accounts, so they don&apos;t count as
+        income or spending.
       </p>
     </div>
   );

@@ -10,7 +10,7 @@ import { defaultCompounding } from '@/lib/queries/settings';
 export default async function InvestmentsLayout({ children }: { children: ReactNode }) {
   const { activeProfile } = await requireProfilePage();
   const profileId = activeProfile.id;
-  const accounts = listAccounts(profileId).map(({ id, name, archived }) => ({ id, name, archived }));
+  const accounts = listAccounts(profileId).map(({ id, name, archived, currency }) => ({ id, name, archived, currency }));
   return (
     <InvestmentDrawerProvider
       options={assetOptions(profileId)}

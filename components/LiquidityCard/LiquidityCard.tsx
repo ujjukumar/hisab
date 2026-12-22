@@ -20,7 +20,7 @@ export function LiquidityCard({
   periodParam,
 }: {
   total: Paise;
-  accounts: Pick<AccountRow, 'id' | 'name' | 'type' | 'balance' | 'dueDay'>[];
+  accounts: Pick<AccountRow, 'id' | 'name' | 'type' | 'balance' | 'balanceInr' | 'dueDay'>[];
   asOf: IsoDate;
   periodParam?: string;
 }) {
@@ -30,16 +30,16 @@ export function LiquidityCard({
   );
   const cards = accounts.filter((a) => a.type === 'card');
 
-  const bankSum = banks.reduce((sum, a) => sum + a.balance, 0);
-  const depositSum = deposits.reduce((sum, a) => sum + a.balance, 0);
-  const cardSum = cards.reduce((sum, a) => sum + a.balance, 0);
+  const bankSum = banks.reduce((sum, a) => sum + a.balanceInr, 0);
+  const depositSum = deposits.reduce((sum, a) => sum + a.balanceInr, 0);
+  const cardSum = cards.reduce((sum, a) => sum + a.balanceInr, 0);
 
   // Check if any card with a balance owed is due today or within the reminder window.
   const upcomingCards = cards
-    .filter((a) => a.dueDay && a.balance < 0)
+    .filter((a) => a.dueDay && a.balanceInr < 0)
     .map((a) => {
       const due = nextDueDate(asOf, a.dueDay!);
-      return { balance: -a.balance, due, days: daysBetween(asOf, due) };
+      return { balance: -a.balanceInr, due, days: daysBetween(asOf, due) };
     })
     .filter((c) => c.days <= CARD_DUE_DAYS)
     .sort((a, b) => a.days - b.days);
