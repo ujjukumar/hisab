@@ -21,10 +21,12 @@ import {
   formatINRSigned,
   formatReturn,
   formatUnits,
+  formatUSD,
   gainClass,
 } from '@/lib/domain/format';
+import { unitsAmount } from '@/lib/domain/holdings';
 import { PERIODS, investmentPeriodRows, linePoints, periodStart, seriesCadence, type Period } from '@/lib/domain/performance';
-import { hasPriceFeed } from '@/lib/domain/priceFeeds';
+import { hasPriceFeed, usdPrice } from '@/lib/domain/priceFeeds';
 import { fdValue } from '@/lib/domain/valuation';
 import {
   assetOptions,
@@ -80,12 +82,17 @@ export default async function HoldingPage({
   };
   const history = linePoints(holdingHistory(profileId, id, from), cadence);
   const ref = maskRef(asset.accountRef);
+  const usd =
+    asset.currency === 'USD' && row.price ? usdPrice(row.price.price, row.price.fxRate) : null;
+  const priceLine = usd
+    ? `${formatUSD(usd)} (${formatINR(unitsAmount('1', row.price!.price), 2)})`
+    : '';
 
   return (
     <>
       <PageHead
         title={asset.name}
-        sub={[ASSET_TYPE_LABELS[asset.type], ref, asset.archived ? 'Archived' : '']
+        sub={[ASSET_TYPE_LABELS[asset.type], priceLine, ref, asset.archived ? 'Archived' : '']
           .filter(Boolean)
           .join(', ')}
         actions={

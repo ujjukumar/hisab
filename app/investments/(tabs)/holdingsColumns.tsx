@@ -13,9 +13,11 @@ import {
   formatReturn,
   formatTime,
   formatUnits,
+  formatUSD,
   gainClass,
 } from '@/lib/domain/format';
 import { unitsAmount } from '@/lib/domain/holdings';
+import { usdPrice } from '@/lib/domain/priceFeeds';
 import type { Paise } from '@/lib/domain/money';
 import { PERIOD_LABELS, type Period, type PeriodRow } from '@/lib/domain/performance';
 import type { HoldingRow } from '@/lib/domain/portfolio';
@@ -37,6 +39,13 @@ export const SORT_KEYS = [
 
 /** Price with two decimals, worked out with decimal maths rather than floats. */
 const price = (p: string) => formatAmount(unitsAmount('1', p), 2);
+
+/** '$141.44 (13,123.90)' before a USD holding's rupee price; empty for other holdings. */
+function usdText(r: HoldingRow): string {
+  if (r.asset.currency !== 'USD' || !r.price) return '';
+  const usd = usdPrice(r.price.price, r.price.fxRate);
+  return usd ? `${formatUSD(usd)} (${price(r.price.price)}) · ` : '';
+}
 
 export const retTone = (r: HoldingRow['ret']) => gainClass((r?.rate ?? 0) * 100);
 
@@ -77,7 +86,7 @@ export function holdingsColumns(
             r.sold || r.asset.valuation !== 'units'
               ? maskRef(r.asset.accountRef) || ASSET_TYPE_LABELS[r.asset.type]
               : r.price
-                ? `${price(r.price.price)} on ${formatDate(r.price.date)}${r.price.updatedAt ? `, ${formatTime(r.price.updatedAt)}` : ''}`
+                ? `${usdText(r)}${price(r.price.price)} on ${formatDate(r.price.date)}${r.price.updatedAt ? `, ${formatTime(r.price.updatedAt)}` : ''}`
                 : r.holding.lastBuyPrice
                   ? `${price(r.holding.lastBuyPrice)}, price not updated`
                   : 'Price not updated'

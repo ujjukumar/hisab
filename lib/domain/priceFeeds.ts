@@ -55,7 +55,7 @@ export function parseAmfiNav(text: string): PriceMap {
  * oldest first, rounded to 2 decimals. Each timestamp is shifted by the exchange's offset to
  * give its local trading date. Null when the answer can't be read.
  */
-export function parseYahooChart(body: unknown): FeedPrice[] | null {
+export function parseYahooChart(body: unknown, decimals = 2): FeedPrice[] | null {
   const result = (body as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as {
     meta?: { gmtoffset?: unknown };
     timestamp?: unknown;
@@ -70,10 +70,35 @@ export function parseYahooChart(body: unknown): FeedPrice[] | null {
     const close = closes[i];
     if (typeof stamp !== 'number' || typeof close !== 'number' || !Number.isFinite(close) || close <= 0) return;
     const date = new Date((stamp + offset) * 1000).toISOString().slice(0, 10);
-    const level = new Decimal(close).toDecimalPlaces(2);
+    const level = new Decimal(close).toDecimalPlaces(decimals);
     if (isValidDate(date) && level.gt(0)) out.set(date, level.toFixed());
   });
   return [...out].map(([date, p]) => ({ date, price: p })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * A USD price converted to rupees at that day's USD/INR rate, to two decimals.
+ * US holdings are stored in rupees like everything else, with the rate kept for display.
+ */
+export function toInrPrice(usdPrice: string, fxRate: string): string {
+  return new Decimal(usdPrice).times(fxRate).toDecimalPlaces(2).toFixed();
+}
+
+/** The dollar price behind a stored rupee price, or null when the rate wasn't recorded. */
+export function usdPrice(inrPrice: string, fxRate: string | null | undefined): string | null {
+  if (!fxRate) return null;
+  const rate = new Decimal(fxRate);
+  if (rate.lte(0)) return null;
+  return new Decimal(inrPrice).div(rate).toDecimalPlaces(2).toFixed(2);
+}
+
+/** The USD/INR rate for `date`, or the latest earlier one when that day had no rate (weekend). */
+export function fxOnOrBefore(rates: ReadonlyMap<IsoDate, string>, date: IsoDate): string | null {
+  let best: IsoDate | null = null;
+  for (const day of rates.keys()) {
+    if (day <= date && (best === null || day > best)) best = day;
+  }
+  return best === null ? null : (rates.get(best) ?? null);
 }
 
 /**
@@ -146,22 +171,24 @@ export function isDue(lastCheck: IsoDate | null, today: IsoDate): boolean {
   return lastCheck === null || lastCheck < today;
 }
 
-/** An investment whose price can come from a feed: funds from AMFI, stocks and ETFs from NSE. */
+/** An investment whose price can come from a feed: funds from AMFI, Indian stocks from NSE, US from Yahoo. */
 export type FeedAsset = {
   id: number;
+  /** The ISIN, or the ticker for a US asset. */
   isin: string;
-  feed: 'amfi' | 'nse';
+  feed: 'amfi' | 'nse' | 'us';
   navStartDate?: IsoDate;
   isSymbolOnly?: boolean;
 };
 
-/** Whether automatic market feeds (AMFI/NSE/BSE) can price this holding. */
+/** Whether automatic market feeds (AMFI/NSE/BSE/Yahoo) can price this holding. */
 export function hasPriceFeed(
-  asset: Pick<Asset, 'type' | 'valuation' | 'symbol'>,
+  asset: Pick<Asset, 'type' | 'valuation' | 'symbol' | 'currency'>,
   includeNonIsinStocks = false,
 ): boolean {
   const sym = (asset.symbol ?? '').trim().toUpperCase();
   if (asset.valuation !== 'units' || !sym) return false;
+  if (asset.currency === 'USD') return asset.type === 'stock' || asset.type === 'etf';
   if (asset.type === 'mutual_fund') return ISIN_RE.test(sym);
   if (asset.type === 'stock' || asset.type === 'etf') {
     return ISIN_RE.test(sym) || includeNonIsinStocks;
@@ -169,11 +196,12 @@ export function hasPriceFeed(
   return false;
 }
 
-/** Unit-priced funds, stocks and ETFs. Non-ISIN stocks/ETFs are included only when Upstox is enabled. */
+/** Unit-priced funds, stocks and ETFs. Non-ISIN Indian stocks/ETFs are included only when Upstox is enabled. */
 export function feedAssets(assets: Asset[], includeNonIsinStocks = false): FeedAsset[] {
   return assets.flatMap((a): FeedAsset[] => {
     if (!hasPriceFeed(a, includeNonIsinStocks)) return [];
     const sym = (a.symbol ?? '').trim().toUpperCase();
+    if (a.currency === 'USD') return [{ id: a.id, isin: sym, feed: 'us' }];
     if (a.type === 'mutual_fund') return [{
       id: a.id,
       isin: sym,
@@ -222,7 +250,8 @@ export function pastPriceNeeds(
   asOf: IsoDate,
   gaps: PriceGaps = {},
 ): PriceNeed[] {
-  const linked = feedAssets(data.assets);
+  // US prices come from a per-ticker history request, not the per-date India loop.
+  const linked = feedAssets(data.assets).filter((a) => a.feed !== 'us');
   const ids = new Set(linked.map((a) => a.id));
   const txns = data.txns.filter((t) => ids.has(t.assetId));
   const first = txns.reduce<IsoDate | null>(

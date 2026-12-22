@@ -465,10 +465,10 @@ export async function saveUpdates(formData: FormData): Promise<ActionResult> {
           writes.push(() =>
             tx
               .insert(prices)
-              .values({ assetId, date, price, source: 'manual' })
+              .values({ assetId, date, price, fxRate: null, source: 'manual' })
               .onConflictDoUpdate({
                 target: [prices.assetId, prices.date],
-                set: { price, source: 'manual', updatedAt: now() },
+                set: { price, fxRate: null, source: 'manual', updatedAt: now() },
               })
               .run(),
           );

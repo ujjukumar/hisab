@@ -86,20 +86,51 @@ export async function amfiLatest(): Promise<PriceMap> {
   return map;
 }
 
+/**
+ * A US stock or ETF's daily closes from `from` to `to`, or the latest closes when `to` is
+ * left out. Yahoo Finance's chart answer names the ticker; no other request goes online.
+ */
+export async function usDailyCloses(
+  symbol: string,
+  from: IsoDate,
+  to?: IsoDate,
+): Promise<FeedPrice[]> {
+  const start = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
+  const end = to ? Math.floor(Date.parse(`${to}T23:59:59Z`) / 1000) : Math.floor(Date.now() / 1000) + 86_400;
+  const url = `${YAHOO_CHART}/${encodeURIComponent(symbol)}?period1=${start}&period2=${end}&interval=1d`;
+  const body = await yahooJson(url);
+  const history = parseYahooChart(body);
+  if (!history?.length) throw new FeedError(`Yahoo Finance had no price for ${symbol}.`);
+  return history;
+}
+
+/** Daily USD/INR closes, four decimals, from `from` to `to`. */
+export async function usdInrCloses(from: IsoDate, to: IsoDate): Promise<Map<IsoDate, string>> {
+  const start = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
+  const end = Math.floor(Date.parse(`${to}T23:59:59Z`) / 1000) + 86_400;
+  const url = `${YAHOO_CHART}/${encodeURIComponent('INR=X')}?period1=${start}&period2=${end}&interval=1d`;
+  const body = await yahooJson(url);
+  const history = parseYahooChart(body, 4);
+  if (!history?.length) throw new FeedError("Yahoo Finance didn't send the dollar rate. Try again later.");
+  return new Map(history.map((p) => [p.date, p.price]));
+}
+
+async function yahooJson(url: string): Promise<unknown> {
+  // Yahoo turns away requests that don't look like they come from a browser.
+  const file = await download(url, 'Yahoo Finance', { 'User-Agent': 'Mozilla/5.0' });
+  try {
+    return file ? JSON.parse(file.toString('utf8')) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A market index's daily closes from `from` to today, oldest first, from Yahoo Finance. */
 export async function indexHistory(symbol: string, from: IsoDate): Promise<FeedPrice[]> {
   const start = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
   const end = Math.floor(Date.now() / 1000) + 86_400;
   const url = `${YAHOO_CHART}/${encodeURIComponent(symbol)}?period1=${start}&period2=${end}&interval=1d`;
-  // Yahoo turns away requests that don't look like they come from a browser.
-  const file = await download(url, 'Yahoo Finance', { 'User-Agent': 'Mozilla/5.0' });
-  let body: unknown = null;
-  try {
-    body = file ? JSON.parse(file.toString('utf8')) : null;
-  } catch {
-    body = null;
-  }
-  const history = parseYahooChart(body);
+  const history = parseYahooChart(await yahooJson(url));
   if (!history?.length) throw new FeedError("Yahoo Finance didn't send this index's history. Try again later.");
   return history;
 }

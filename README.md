@@ -49,18 +49,21 @@ paise (divide by 100 for rupees).
 ## Prices and benchmarks
 
 Once a day on open, Hisaab fetches AMFI NAVs and NSE/BSE closing prices for funds,
-stocks and ETFs whose Symbol or code is their ISIN. Prices you enter or import are
-never replaced. Investments → Overview → Returns can compare with a market index
-from Settings → Benchmarks, using Yahoo Finance daily closes in the index's own
-currency. Settings → Prices can turn downloads off; Fetch past prices backfills
-missing weekdays with a resumable, checkpointed run.
+stocks and ETFs whose Symbol or code is their ISIN. US stocks and ETFs (Currency:
+US dollars) are priced by ticker from Yahoo Finance and stored in rupees at that
+day's USD/INR rate, with the rate kept so the dollar price shows beside it. Prices
+you enter or import are never replaced. Investments → Overview → Returns can compare
+with a market index from Settings → Benchmarks, using Yahoo Finance daily closes in
+the index's own currency. Settings → Prices can turn downloads off; Fetch past
+prices backfills missing weekdays with a resumable, checkpointed run.
 
 ## Privacy
 
 - Binds to `127.0.0.1`, never `0.0.0.0`; telemetry off; fonts served locally.
 - The only runtime requests are the AMFI, NSE and BSE files, Yahoo Finance
-  closes for a chosen benchmark, and configured broker/feed calls (Dhan API +
-  scrip master CSV, Upstox prices; see [BROKERS.md](BROKERS.md)).
+  closes for a chosen benchmark, held US tickers and the USD/INR rate, and
+  configured broker/feed calls (Dhan API + scrip master CSV, Upstox prices; see
+  [BROKERS.md](BROKERS.md)).
 - `data/`, `*.db*`, `*.db-wal`, `*.db-shm` and `.env*` are never committed.
 - Every name and number in `scripts/seed.ts` is invented. No real financial data
   belongs anywhere in this repository.

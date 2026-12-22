@@ -34,6 +34,7 @@ import {
   ABSENT_PRICES_SETTING,
   NO_MARKET_FILE_DATES_SETTING,
   pastPriceNeeds,
+  usdPrice,
   type PriceGaps,
 } from '@/lib/domain/priceFeeds';
 import { INVESTMENT_ACTIONS } from '@/lib/validation/investments';
@@ -111,6 +112,7 @@ export const freshPortfolioData = (profileId: number): PortfolioData => ({
       assetId: prices.assetId,
       date: prices.date,
       price: prices.price,
+      fxRate: prices.fxRate,
       updatedAt: prices.updatedAt,
     })
     .from(prices)
@@ -134,6 +136,7 @@ export const allPortfolioDataForAdmin = (): PortfolioData => ({
       assetId: prices.assetId,
       date: prices.date,
       price: prices.price,
+      fxRate: prices.fxRate,
       updatedAt: prices.updatedAt,
     })
     .from(prices)
@@ -182,6 +185,7 @@ export type AssetOption = Pick<
   | 'assetClass'
   | 'valuation'
   | 'symbol'
+  | 'currency'
   | 'navStartDate'
   | 'accountRef'
   | 'interestRate'
@@ -195,6 +199,8 @@ export type AssetOption = Pick<
   sold: boolean;
   /** The latest price, to prefill a buy or sell. */
   lastPrice: string | null;
+  /** The latest price in dollars, for a USD-quoted asset with a recorded exchange rate. */
+  lastPriceUsd: string | null;
   /** Date of the latest entered price; null when it is the last buy price. */
   priceDate: IsoDate | null;
   /** The latest value, shown beside manual assets in the update drawer. */
@@ -209,6 +215,7 @@ export function assetOptions(profileId: number): AssetOption[] {
     assetClass: r.asset.assetClass,
     valuation: r.asset.valuation,
     symbol: r.asset.symbol,
+    currency: r.asset.currency,
     navStartDate: r.asset.navStartDate,
     accountRef: r.asset.accountRef,
     interestRate: r.asset.interestRate,
@@ -220,6 +227,8 @@ export function assetOptions(profileId: number): AssetOption[] {
     archived: r.asset.archived === 1,
     sold: r.sold,
     lastPrice: r.price?.price ?? r.holding.lastBuyPrice,
+    lastPriceUsd:
+      r.asset.currency === 'USD' && r.price ? usdPrice(r.price.price, r.price.fxRate) : null,
     priceDate: r.price?.date ?? null,
     value: r.value,
   }));

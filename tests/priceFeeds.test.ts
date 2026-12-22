@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '@/lib/db/schema';
-import { feedAssets, hasPriceFeed } from '@/lib/domain/priceFeeds';
+import {
+  feedAssets,
+  fxOnOrBefore,
+  hasPriceFeed,
+  toInrPrice,
+  usdPrice,
+} from '@/lib/domain/priceFeeds';
 
 function asset(overrides: Partial<Asset> & Pick<Asset, 'type' | 'valuation' | 'symbol'>): Asset {
   return {
@@ -8,6 +14,7 @@ function asset(overrides: Partial<Asset> & Pick<Asset, 'type' | 'valuation' | 's
     profileId: 1,
     name: 'Test Asset',
     assetClass: 'equity',
+    currency: 'INR',
     navStartDate: null,
     accountRef: null,
     interestRate: null,
@@ -53,5 +60,41 @@ describe('hasPriceFeed and feedAssets', () => {
       { id: 2, isin: 'INE721I01024', feed: 'nse' },
       { id: 3, isin: 'INF769K01IC9', feed: 'nse' },
     ]);
+  });
+
+  it('prices USD stocks and ETFs by ticker, and rejects USD funds', () => {
+    const stock = asset({ id: 1, type: 'stock', valuation: 'units', symbol: ' nvda ', currency: 'USD' });
+    const etf = asset({ id: 2, type: 'etf', valuation: 'units', symbol: 'VOO', currency: 'USD' });
+    const fund = asset({ id: 3, type: 'mutual_fund', valuation: 'units', symbol: 'INF109K01Z48', currency: 'USD' });
+    const empty = asset({ id: 4, type: 'stock', valuation: 'units', symbol: null, currency: 'USD' });
+    const gold = asset({ id: 5, type: 'gold', valuation: 'units', symbol: 'GOLD', currency: 'USD' });
+
+    expect(hasPriceFeed(stock)).toBe(true);
+    expect(hasPriceFeed(etf)).toBe(true);
+    expect(hasPriceFeed(fund)).toBe(false);
+    expect(hasPriceFeed(empty)).toBe(false);
+    expect(hasPriceFeed(gold)).toBe(false);
+    expect(feedAssets([stock, etf, fund, empty, gold])).toEqual([
+      { id: 1, isin: 'NVDA', feed: 'us' },
+      { id: 2, isin: 'VOO', feed: 'us' },
+    ]);
+  });
+
+  it('converts a USD close to rupees with the day rate and back', () => {
+    expect(toInrPrice('141.44', '92.3810')).toBe('13066.37');
+    expect(usdPrice('13066.37', '92.3810')).toBe('141.44');
+    expect(usdPrice('13066.37', null)).toBeNull();
+    expect(usdPrice('13066.37', '0')).toBeNull();
+  });
+
+  it('uses the latest rate on or before a date', () => {
+    const rates = new Map([
+      ['2026-12-17', '92.0952'],
+      ['2026-12-18', '92.2951'],
+      ['2026-12-21', '92.3030'],
+    ]);
+    expect(fxOnOrBefore(rates, '2026-12-21')).toBe('92.3030');
+    expect(fxOnOrBefore(rates, '2026-12-20')).toBe('92.2951');
+    expect(fxOnOrBefore(rates, '2026-12-16')).toBeNull();
   });
 });

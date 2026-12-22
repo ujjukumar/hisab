@@ -36,6 +36,17 @@ export function formatINRSigned(paise: Paise, decimals: 0 | 2 = 0): string {
   return signOf(paise / 100, decimals) + '₹' + body;
 }
 
+/** '$1,234.56' for a US dollar price or value. */
+export function formatUSD(value: string | number): string {
+  const n = typeof value === 'string' ? Number(value) : value;
+  if (!Number.isFinite(n)) return '—';
+  const body = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(n));
+  return (n < 0 ? MINUS : '') + '$' + body;
+}
+
 /** Table cells: plain number, no ₹ (the card carries 'All amounts in ₹'). */
 export function formatAmount(paise: Paise, decimals: 0 | 2 = 0): string {
   const rupees = Math.abs(paise) / 100;

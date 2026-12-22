@@ -276,6 +276,8 @@ export const assets = sqliteTable(
     assetClass: text('asset_class', { enum: ['equity', 'debt', 'gold', 'other'] }).notNull(),
     valuation: text('valuation', { enum: ['units', 'manual', 'fd'] }).notNull(),
     symbol: text('symbol'),
+    /** The currency a unit price is quoted in; INR prices come from AMFI/NSE, USD from Yahoo. */
+    currency: text('currency', { enum: ['INR', 'USD'] }).notNull().default('INR'),
     navStartDate: text('nav_start_date'),
     accountRef: text('account_ref'),
     interestRate: text('interest_rate'),
@@ -299,6 +301,8 @@ export const prices = sqliteTable(
       .references(() => assets.id),
     date: text('date').notNull(),
     price: text('price').notNull(),
+    /** Rupees per US dollar on the day, for a USD-quoted asset's converted price. */
+    fxRate: text('fx_rate'),
     source: text('source', { enum: ['manual', 'import', 'auto'] })
       .notNull()
       .default('manual'),

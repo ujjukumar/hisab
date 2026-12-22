@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js';
 import { z } from 'zod';
 import type { InvestmentAction } from '@/lib/db/schema';
-import { ASSET_CLASSES, ASSET_TYPES, COMPOUNDING, defaultValuation } from '@/lib/domain/assets';
+import { ASSET_CLASSES, ASSET_TYPES, COMPOUNDING, CURRENCIES, defaultValuation } from '@/lib/domain/assets';
 import { isValidDate } from '@/lib/domain/dates';
 import { intradayAmount, moneyMoved, unitsAmount } from '@/lib/domain/holdings';
 import { parsePaise, parsePositivePaise } from '@/lib/domain/money';
@@ -43,6 +43,7 @@ export const assetSchema = z
     assetClass: z.enum(ASSET_CLASSES, 'Choose an asset class.'),
     accountRef: optionalText(60),
     symbol: optionalText(40),
+    currency: z.preprocess((v) => (v ? v : 'INR'), z.enum(CURRENCIES, 'Choose the currency.')),
     navStartDate: optionalDate('Pick a valid first NAV date.'),
     interestRate: text,
     compounding: z.preprocess(
@@ -78,6 +79,7 @@ export const assetSchema = z
     return {
       ...a,
       valuation,
+      currency: a.type === 'stock' || a.type === 'etf' ? a.currency : 'INR',
       navStartDate: a.type === 'mutual_fund' ? a.navStartDate : null,
       interestRate,
       compounding: hasRate ? (a.compounding ?? 'quarterly') : null,

@@ -51,6 +51,14 @@ export const COMPOUNDING_LABELS: Record<(typeof COMPOUNDING)[number], string> = 
   simple: 'Simple interest',
 };
 
+/** Currencies a stock or ETF price can be quoted in. US prices are stored in rupees. */
+export const CURRENCIES = ['INR', 'USD'] as const;
+
+export const CURRENCY_LABELS: Record<(typeof CURRENCIES)[number], string> = {
+  INR: 'Rupees (India)',
+  USD: 'US dollars (US)',
+};
+
 export const ACTION_LABELS: Record<InvestmentAction, string> = {
   buy: 'Buy',
   sell: 'Sell',

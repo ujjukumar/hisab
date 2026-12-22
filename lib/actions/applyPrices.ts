@@ -10,7 +10,7 @@ import type { IsoDate } from '@/lib/domain/dates';
  */
 export function applyFeedPrices(
   db: Db,
-  rows: { assetId: number; date: IsoDate; price: string }[],
+  rows: { assetId: number; date: IsoDate; price: string; fxRate?: string | null }[],
 ): number {
   const now = new Date().toISOString();
   return db.transaction((tx) => {
@@ -18,10 +18,10 @@ export function applyFeedPrices(
     for (const row of rows) {
       saved += tx
         .insert(prices)
-        .values({ ...row, source: 'auto' })
+        .values({ ...row, fxRate: row.fxRate ?? null, source: 'auto' })
         .onConflictDoUpdate({
           target: [prices.assetId, prices.date],
-          set: { price: sql`excluded.price`, updatedAt: now },
+          set: { price: sql`excluded.price`, fxRate: sql`excluded.fx_rate`, updatedAt: now },
           setWhere: eq(prices.source, 'auto'),
         })
         .run().changes as number;

@@ -19,7 +19,7 @@ import { amfiOn } from '@/lib/feeds';
 import { isUpstoxConfigured } from '@/lib/feeds/upstox';
 import { allPortfolioDataForAdmin, priceGaps } from '@/lib/queries/investments';
 import { failed, type ActionFailure } from '@/lib/validation/money';
-import { backfillUpstoxHistory, fetchAndSave } from './priceDownloads';
+import { backfillUpstoxHistory, backfillUsHistory, fetchAndSave } from './priceDownloads';
 import {
   claimPriceJob,
   readPriceJob,
@@ -55,6 +55,7 @@ async function runJob(id: string, owner: string): Promise<void> {
       writePriceJob(db, { ...job, heartbeat: new Date().toISOString() });
   }, 10_000);
   try {
+    const earlyProblems: string[] = [];
     if (isUpstoxConfigured()) {
       const data = allPortfolioDataForAdmin();
       const upstoxBackfill = await backfillUpstoxHistory(
@@ -70,6 +71,16 @@ async function runJob(id: string, owner: string): Promise<void> {
           updated: jobNow.updated + upstoxBackfill.updated,
         });
       }
+    }
+    // US tickers come from Yahoo in one request each, so fill their history before the daily loop.
+    const usBackfill = await backfillUsHistory(allPortfolioDataForAdmin(), today());
+    if (usBackfill.problems.length) earlyProblems.push(...usBackfill.problems);
+    const jobAfterUs = current(id, owner);
+    if (jobAfterUs && usBackfill.updated > 0) {
+      writePriceJob(db, {
+        ...jobAfterUs,
+        updated: jobAfterUs.updated + usBackfill.updated,
+      });
     }
     while (true) {
       const job = current(id, owner);
@@ -95,9 +106,15 @@ async function runJob(id: string, owner: string): Promise<void> {
           total: job.done,
           owner: null,
           pid: null,
-          message: skipped
-            ? `${skipped === 1 ? '1 date' : `${skipped} dates`} couldn't be fetched. Retry missing prices to try again. ${job.message}`
-            : '',
+          message: [
+            earlyProblems.length ? `${earlyProblems.join(' ')}` : '',
+            skipped
+              ? `${skipped === 1 ? '1 date' : `${skipped} dates`} couldn't be fetched. Retry missing prices to try again.`
+              : '',
+            job.message,
+          ]
+            .filter(Boolean)
+            .join(' '),
         });
         return;
       }

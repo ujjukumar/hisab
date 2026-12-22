@@ -11,11 +11,14 @@ import {
   ASSET_TYPES,
   COMPOUNDING,
   COMPOUNDING_LABELS,
+  CURRENCIES,
+  CURRENCY_LABELS,
   defaultAssetClass,
   type AssetType,
 } from '@/lib/domain/assets';
 import { today } from '@/lib/domain/dates';
-import { formatAmount, formatDate } from '@/lib/domain/format';
+import { formatAmount, formatDate, formatINR, formatUSD } from '@/lib/domain/format';
+import { unitsAmount } from '@/lib/domain/holdings';
 import type { AssetOption } from '@/lib/queries/investments';
 import { FORM, useInvestmentDrawer, useSubmit, type Plumbing } from './drawerShared';
 import styles from './InvestmentDrawer.module.css';
@@ -168,18 +171,35 @@ export function AssetForm({ asset, onDone }: { asset: AssetOption; onDone: () =>
     >
       <AssetFields asset={asset} type={type} onType={setType} describe={describe} error={error} />
       <p className={styles.hint} id="h-symbol">
-        The ISIN, for example INF000XX0000. Needed for automatic prices.
+        The ISIN for Indian stocks and funds, or the ticker for US ones. Needed for automatic prices.
       </p>
-      <TextField
-        label="Symbol or code (optional)"
-        name="symbol"
-        autoComplete="off"
-        maxLength={40}
-        defaultValue={asset.symbol ?? ''}
-        {...describe('symbol')}
-        aria-describedby={error('symbol') ? 'h-symbol e-symbol' : 'h-symbol'}
-      />
+      <FieldPair>
+        <TextField
+          label="Symbol or code (optional)"
+          name="symbol"
+          autoComplete="off"
+          maxLength={40}
+          defaultValue={asset.symbol ?? ''}
+          {...describe('symbol')}
+          aria-describedby={error('symbol') ? 'h-symbol e-symbol' : 'h-symbol'}
+        />
+        {(type === 'stock' || type === 'etf') && (
+          <SelectField
+            label="Currency"
+            name="currency"
+            defaultValue={asset.currency}
+            {...describe('currency')}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {CURRENCY_LABELS[c]}
+              </option>
+            ))}
+          </SelectField>
+        )}
+      </FieldPair>
       {error('symbol')}
+      {error('currency')}
       <TextField
         label="Note (optional)"
         name="note"
@@ -212,9 +232,12 @@ export function updateWords(assets: AssetOption[]) {
 function lastKnown(a: AssetOption): string {
   if (a.valuation === 'manual') return `Last value ₹${formatAmount(a.value)}`;
   if (!a.lastPrice) return 'No price yet';
+  const shown = a.lastPriceUsd
+    ? `${formatUSD(a.lastPriceUsd)} (${formatINR(unitsAmount('1', a.lastPrice), 2)})`
+    : a.lastPrice;
   return a.priceDate
-    ? `Last price ${a.lastPrice} on ${formatDate(a.priceDate)}`
-    : `No price yet. Last bought at ${a.lastPrice}.`;
+    ? `Last price ${shown} on ${formatDate(a.priceDate)}`
+    : `No price yet. Last bought at ${shown}.`;
 }
 
 export function UpdatesForm({

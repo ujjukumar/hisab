@@ -5,11 +5,15 @@ import {
   LOOK_BACK_DAYS,
   PUBLISH_GRACE_DAYS,
   feedAssets,
+  fxOnOrBefore,
   pricesFor,
+  toInrPrice,
   type FeedAsset,
   type PriceMap,
 } from '@/lib/domain/priceFeeds';
 import { addDays, today, type IsoDate } from '@/lib/domain/dates';
+import { computeHolding } from '@/lib/domain/holdings';
+import type { PortfolioData } from '@/lib/domain/portfolio';
 import {
   FeedError,
   FeedNotReadyError,
@@ -17,6 +21,8 @@ import {
   bseLatest,
   listedPricesOn,
   nseLatest,
+  usDailyCloses,
+  usdInrCloses,
 } from '@/lib/feeds';
 import {
   UpstoxError,
@@ -27,6 +33,9 @@ import {
 } from '@/lib/feeds/upstox';
 
 const DEBUG_FEEDS = process.env.NODE_ENV === 'development' || process.env.HISAAB_PRICE_DEBUG === '1';
+
+/** A price row ready to save. USD assets carry the day's USD/INR rate too. */
+export type PriceRow = { assetId: number; date: IsoDate; price: string; fxRate?: string | null };
 
 function maskIsin(isin: string): string {
   return `${isin.slice(0, 3)}***${isin.slice(-4)}`;
@@ -191,7 +200,26 @@ export async function fetchAndSave(
       );
     }
   }
-  const rows = [...fundRows, ...listedRows];
+  const us = linked.filter((a) => a.feed === 'us');
+  const usRows: PriceRow[] = [];
+  // US history is filled per ticker by backfillUsHistory, so only the latest check runs here.
+  if (us.length && !dailyBackfill) {
+    const result = await fetchUsPrices(us, addDays(date, -lookBackDays), date, true);
+    usRows.push(...result.rows);
+    for (const message of result.problems) {
+      if (!problems.includes(message)) problems.push(message);
+    }
+    if (result.problems.length) unavailable = true;
+    if (result.unreachable) unreachable = true;
+    const gotUs = new Set(usRows.map((row) => row.assetId));
+    const missingUs = us.filter((a) => !gotUs.has(a.id));
+    if (missingUs.length && !result.problems.length) {
+      problems.push(
+        `Yahoo Finance had no price for ${missingUs.length === 1 ? '1 US investment' : `${missingUs.length} US investments`}. Check the ticker in each one.`,
+      );
+    }
+  }
+  const rows: PriceRow[] = [...fundRows, ...listedRows, ...usRows];
   if (DEBUG_FEEDS) {
     const missingAssets = linked.filter((asset) => !rows.some((row) => row.assetId === asset.id));
     console.info('[price-feed] lookup summary', {
@@ -200,13 +228,14 @@ export async function fetchAndSave(
       matched: rows.map(({ assetId, date: priceDate }) => ({ assetId, date: priceDate })),
       missing: missingAssets.map(({ id, isin, feed }) => ({
         assetId: id,
-        isin: maskIsin(isin),
+        isin: feed === 'us' ? isin : maskIsin(isin),
         feed,
       })),
       sources: {
         amfi: { requested: amfi.length, matched: fundRows.length },
         nse: { requested: nse.length, matched: nseRows.length },
         bse: { requested: missingNse.length, matched: bseRows.length },
+        us: { requested: us.length, matched: usRows.length },
       },
       unavailable,
       noMarketFile,
@@ -222,6 +251,117 @@ export async function fetchAndSave(
     noMarketFile,
     absent,
   };
+}
+
+/**
+ * Rupee prices for USD-quoted stocks and ETFs: each ticker's daily close times that day's
+ * USD/INR close. `latest` keeps only the last close up to `to`; otherwise every close is kept.
+ */
+async function fetchUsPrices(
+  assets: FeedAsset[],
+  from: IsoDate,
+  to: IsoDate,
+  latest: boolean,
+): Promise<{ rows: PriceRow[]; problems: string[]; unreachable: boolean }> {
+  const rows: PriceRow[] = [];
+  const problems: string[] = [];
+  let unreachable = false;
+  if (!assets.length) return { rows, problems, unreachable };
+
+  let fx: Map<IsoDate, string>;
+  try {
+    fx = await usdInrCloses(addDays(from, -7), to);
+  } catch (error) {
+    if (!(error instanceof FeedError)) throw error;
+    return { rows, problems: [error.message], unreachable: error instanceof FeedUnreachableError };
+  }
+
+  for (const asset of assets) {
+    try {
+      const closes = await usDailyCloses(asset.isin, from, to);
+      const picked = latest
+        ? closes.filter((c) => c.date <= to).slice(-1)
+        : closes.filter((c) => c.date >= from && c.date <= to);
+      for (const close of picked) {
+        const rate = fxOnOrBefore(fx, close.date);
+        if (!rate) continue;
+        rows.push({
+          assetId: asset.id,
+          date: close.date,
+          price: toInrPrice(close.price, rate),
+          fxRate: rate,
+        });
+      }
+    } catch (error) {
+      if (!(error instanceof FeedError)) throw error;
+      if (!problems.includes(error.message)) problems.push(error.message);
+      if (error instanceof FeedUnreachableError) unreachable = true;
+    }
+  }
+  return { rows, problems, unreachable };
+}
+
+/**
+ * Fill missing daily closes for held US stocks and ETFs, from each ticker's first buy date
+ * to yesterday. One Yahoo request per ticker covers the whole range; sold-out tickers are
+ * not requested.
+ */
+export async function backfillUsHistory(
+  data: PortfolioData,
+  asOf: IsoDate = today(),
+): Promise<{ updated: number; problems: string[] }> {
+  const usAssets = feedAssets(data.assets).filter((a) => a.feed === 'us');
+  if (!usAssets.length) return { updated: 0, problems: [] };
+  const yesterday = addDays(asOf, -1);
+  const existing = new Set(data.prices.map((p) => `${p.assetId}:${p.date}`));
+  const latestByAsset = new Map<number, IsoDate>();
+  for (const p of data.prices) {
+    const prev = latestByAsset.get(p.assetId);
+    if (!prev || p.date > prev) latestByAsset.set(p.assetId, p.date);
+  }
+
+  const targets: { asset: FeedAsset; from: IsoDate }[] = [];
+  for (const asset of usAssets) {
+    const own = data.txns.filter((t) => t.assetId === asset.id && t.date <= asOf);
+    if (!own.length || computeHolding(own).units.lte(0)) continue;
+    const latest = latestByAsset.get(asset.id);
+    if (latest && latest >= yesterday) continue;
+    const first = own.reduce((m, t) => (t.date < m ? t.date : m), own[0]!.date);
+    if (first <= yesterday) targets.push({ asset, from: first });
+  }
+  if (!targets.length) return { updated: 0, problems: [] };
+
+  const firstFrom = targets.reduce((m, t) => (t.from < m ? t.from : m), targets[0]!.from);
+  let fx: Map<IsoDate, string>;
+  try {
+    fx = await usdInrCloses(addDays(firstFrom, -7), yesterday);
+  } catch (error) {
+    if (error instanceof FeedError) return { updated: 0, problems: [error.message] };
+    throw error;
+  }
+
+  const rows: PriceRow[] = [];
+  const problems: string[] = [];
+  for (const { asset, from } of targets) {
+    try {
+      const closes = await usDailyCloses(asset.isin, from, yesterday);
+      for (const close of closes) {
+        if (existing.has(`${asset.id}:${close.date}`)) continue;
+        const rate = fxOnOrBefore(fx, close.date);
+        if (!rate) continue;
+        rows.push({
+          assetId: asset.id,
+          date: close.date,
+          price: toInrPrice(close.price, rate),
+          fxRate: rate,
+        });
+      }
+    } catch (error) {
+      if (!(error instanceof FeedError)) throw error;
+      if (!problems.includes(error.message)) problems.push(error.message);
+    }
+  }
+  return { updated: rows.length ? applyFeedPrices(db, rows) : 0, problems };
 }
 
 /**

@@ -89,3 +89,9 @@ console.log(await res.json());
 - **Update prices now** (`refreshPrices`): updates held mutual funds via AMFI and held stocks/ETFs via Upstox LTP (or bhavcopy if Upstox is off). Also runs once per day automatically on open when *Automatic prices* is enabled.
 - **Live prices (Upstox)** (`refreshUpstoxPrices` in Settings): fast Upstox-only latest quote refresh for held stocks/ETFs.
 - **Backfill Upstox history** (`backfillUpstoxPrices` in Settings, also runs inside **Fetch past prices**): fills missing daily closes from first purchase date via Upstox V3 historical candles.
+
+### US Stocks & ETFs (Yahoo Finance)
+- Assets with `currency = 'USD'` (`type` = `stock` or `etf`) use their ticker in `symbol` (`lib/domain/priceFeeds.ts`, feed `'us'`).
+- Latest prices and history come from Yahoo Finance's chart endpoint (`lib/feeds.ts`: `usDailyCloses`), one request per held ticker plus one for `INR=X` (USD/INR). Only tickers still held are requested.
+- Stored `prices.price` is always INR: `USD close × USD/INR close` for that date (2 decimals), with the rate in `prices.fx_rate` so the UI can show the dollar price too.
+- History backfill (`backfillUsHistory`) runs at the start of **Fetch past prices** from each ticker's first buy date to yesterday and skips existing dates.
