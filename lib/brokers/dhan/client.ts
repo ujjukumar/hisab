@@ -77,9 +77,72 @@ const dhanTradeSchema = z
   })
   .passthrough();
 
+const dhanGlobalHoldingSchema = z
+  .object({
+    dhanClientId: z.string().nullable().optional(),
+    tradingSymbol: z.string(),
+    displayName: z.string().nullable().optional(),
+    securityId: z.string(),
+    exchange: z.string().nullable().optional(),
+    quantity: z.number(),
+    avgCostPrice: z.number().nullable().optional(),
+    costValue: z.number().nullable().optional(),
+    currentValue: z.number().nullable().optional(),
+    gainValue: z.number().nullable().optional(),
+    ltp: z.number().nullable().optional(),
+    prevClose: z.number().nullable().optional(),
+    longTermFlag: z.string().nullable().optional(),
+    lastUpdated: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+const dhanGlobalTradeSchema = z
+  .object({
+    dhanClientId: z.string().nullable().optional(),
+    orderId: z.string(),
+    exchangeOrderId: z.string().nullable().optional(),
+    transactionType: z.string(),
+    exchangeSegment: z.string(),
+    productType: z.string(),
+    orderType: z.string().nullable().optional(),
+    tradingSymbol: z.string().nullable().optional(),
+    securityId: z.string(),
+    tradedQuantity: z.number(),
+    tradedPrice: z.number(),
+    tradeDate: z.string().nullable().optional(),
+    createTime: z.string().nullable().optional(),
+    exchangeTime: z.string().nullable().optional(),
+    orderStatus: z.string().nullable().optional(),
+    brokerage: z.number().nullable().optional(),
+    otherCharges: z.number().nullable().optional(),
+    tradeValue: z.number().nullable().optional(),
+  })
+  .passthrough();
+
+const dhanGlobalFundLimitSchema = z
+  .object({
+    dhanClientId: z.string().nullable().optional(),
+    availableCash: z.number().nullable().optional(),
+    cashOnAccount: z.number().nullable().optional(),
+    actualCash: z.number().nullable().optional(),
+    settledCash: z.number().nullable().optional(),
+    unsettledCash: z.number().nullable().optional(),
+    marginUtilized: z.number().nullable().optional(),
+  })
+  .passthrough();
+
 export type DhanProfile = z.infer<typeof dhanProfileSchema>;
 export type DhanHolding = z.infer<typeof dhanHoldingSchema>;
-export type DhanTrade = z.infer<typeof dhanTradeSchema> & { istDate: IsoDate | null };
+export type DhanTrade = z.infer<typeof dhanTradeSchema> & {
+  istDate: IsoDate | null;
+  /** Set on normalised US (Global Stocks) trades. */
+  fxRate?: string;
+  usdPrice?: number;
+  displayName?: string;
+};
+export type DhanGlobalHolding = z.infer<typeof dhanGlobalHoldingSchema>;
+export type DhanGlobalTrade = z.infer<typeof dhanGlobalTradeSchema>;
+export type DhanGlobalFundLimit = z.infer<typeof dhanGlobalFundLimitSchema>;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -274,6 +337,29 @@ export async function getDhanHoldings(account: DhanAccountConfig): Promise<DhanH
   const raw = await dhanGet(account, '/v2/holdings');
   if (!Array.isArray(raw)) return [];
   return z.array(dhanHoldingSchema).parse(raw);
+}
+
+export async function getDhanGlobalHoldings(
+  account: DhanAccountConfig,
+): Promise<DhanGlobalHolding[]> {
+  const raw = await dhanGet(account, '/v2/globalstocks/holdings');
+  if (!Array.isArray(raw)) return [];
+  return z.array(dhanGlobalHoldingSchema).parse(raw);
+}
+
+export async function getDhanGlobalTrades(
+  account: DhanAccountConfig,
+): Promise<DhanGlobalTrade[]> {
+  const raw = await dhanGet(account, '/v2/globalstocks/trades');
+  if (!Array.isArray(raw)) return [];
+  return z.array(dhanGlobalTradeSchema).parse(raw);
+}
+
+export async function getDhanGlobalFundLimit(
+  account: DhanAccountConfig,
+): Promise<DhanGlobalFundLimit> {
+  const raw = await dhanGet(account, '/v2/globalstocks/fundlimit');
+  return dhanGlobalFundLimitSchema.parse(raw);
 }
 
 function parseTrades(raw: unknown): DhanTrade[] {

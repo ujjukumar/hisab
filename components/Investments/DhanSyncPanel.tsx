@@ -34,6 +34,11 @@ function defaultDhanWalletId(moneyAccounts: { id: number; name: string }[]): str
   return fallback ? String(fallback.id) : '';
 }
 
+function defaultDhanUsWalletId(moneyAccounts: { id: number; name: string }[]): string {
+  const found = moneyAccounts.find((a) => /dhan.*usa|usa.*dhan/i.test(a.name.trim()));
+  return found ? String(found.id) : '';
+}
+
 export function DhanSyncPanel({
   accounts,
   moneyAccounts = [],
@@ -47,6 +52,9 @@ export function DhanSyncPanel({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [linkedAccountId, setLinkedAccountId] = useState(() => defaultDhanWalletId(moneyAccounts));
+  const [usLinkedAccountId, setUsLinkedAccountId] = useState(() =>
+    defaultDhanUsWalletId(moneyAccounts),
+  );
   const [lastResults, setLastResults] = useState<Extract<DhanSyncResult, { ok: true }>[]>([]);
   const [previews, setPreviews] = useState<Extract<DhanPreviewResult, { ok: true }>[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -60,8 +68,9 @@ export function DhanSyncPanel({
     return (
       <div className={styles.panel}>
         <p className="muted">
-          No Dhan accounts linked to this profile. Dhan sync supports Indian NSE/BSE/F&amp;O
-          accounts configured via <code>DHAN_ACCOUNTS_JSON</code> in <code>.env.local</code>.
+          No Dhan accounts linked to this profile. Dhan sync supports Indian NSE/BSE/F&amp;O and US
+          stock/ETF accounts configured via <code>DHAN_ACCOUNTS_JSON</code> in{' '}
+          <code>.env.local</code>.
         </p>
       </div>
     );
@@ -129,7 +138,10 @@ export function DhanSyncPanel({
           toDate: p.toDate,
           approvedExternalIds,
           ...(moneyAccounts.length > 0
-            ? { accountId: linkedAccountId ? Number(linkedAccountId) : null }
+            ? {
+                accountId: linkedAccountId ? Number(linkedAccountId) : null,
+                usAccountId: usLinkedAccountId ? Number(usLinkedAccountId) : null,
+              }
             : {}),
         });
         if (res.ok) okRows.push(res);
@@ -387,7 +399,15 @@ export function DhanSyncPanel({
                               </td>
                               <td>{item.action}</td>
                               <td className={styles.num}>{item.units}</td>
-                              <td className={styles.num}>{item.price}</td>
+                              <td className={styles.num}>
+                                {item.price}
+                                {item.usdPrice ? (
+                                  <span className="muted" title={item.fxRate ? `At ${item.fxRate} INR/USD` : undefined}>
+                                    {' '}
+                                    (${item.usdPrice})
+                                  </span>
+                                ) : null}
+                              </td>
                               <td className={styles.num}>{formatAmount(item.fees, 2)}</td>
                               <td
                                 className={
@@ -417,6 +437,21 @@ export function DhanSyncPanel({
                 name="dhanAccountId"
                 value={linkedAccountId}
                 onChange={(e) => setLinkedAccountId(e.currentTarget.value)}
+              >
+                <option value="">Don&rsquo;t link</option>
+                {moneyAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+            {moneyAccounts.length > 0 && (
+              <SelectField
+                label="Link US trades to Money account"
+                name="dhanUsAccountId"
+                value={usLinkedAccountId}
+                onChange={(e) => setUsLinkedAccountId(e.currentTarget.value)}
               >
                 <option value="">Don&rsquo;t link</option>
                 {moneyAccounts.map((a) => (
@@ -495,8 +530,8 @@ export function DhanSyncPanel({
             </label>
           </div>
           <p className="muted">
-            Compares Dhan demat delivery holdings (CNC/MTF) against Hisaab stock/ETF balances
-            (excludes intraday and F&amp;O).
+            Compares Dhan delivery holdings (Indian CNC/MTF and US stocks/ETFs) against Hisaab
+            stock/ETF balances (excludes intraday and F&amp;O).
           </p>
           {visibleItems.length === 0 ? (
             <p className={styles.ok}>All delivery holdings match.</p>
@@ -516,7 +551,8 @@ export function DhanSyncPanel({
                   {visibleItems.map((item) => (
                     <tr key={`${item.isin}:${item.symbol}`}>
                       <td>
-                        {item.symbol} <span className="muted">({item.isin})</span>
+                        {item.symbol}
+                        {item.isin ? <span className="muted"> ({item.isin})</span> : null}
                       </td>
                       <td className={styles.num}>{item.dhanQty}</td>
                       <td className={styles.num}>{item.hisaabQty}</td>

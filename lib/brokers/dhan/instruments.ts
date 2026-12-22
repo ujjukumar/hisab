@@ -93,6 +93,53 @@ export function parseScripMasterCsv(csv: string): DhanInstrument[] {
   return items;
 }
 
+export type DhanUsInstrument = {
+  securityId: string;
+  symbol: string;
+  name: string;
+  exchange: string;
+};
+
+/** Dhan's US (Global Stocks) scrip master: SCRIP_CODE → ticker symbol and display name. */
+export function parseUsScripMasterCsv(csv: string): DhanUsInstrument[] {
+  const lines = csv.split(/\r?\n/);
+  if (lines.length < 2) return [];
+  const header = splitCsvLine(lines[0] ?? '').map((h) => h.trim());
+  const idx = (name: string) => header.indexOf(name);
+
+  const iSecId = idx('SCRIP_CODE');
+  const iSymbol = idx('SYMBOL');
+  const iTrading = idx('TRADING_SYMBOL');
+  const iExchSymbol = idx('EXCH_SYMBOL');
+  const iCustom = idx('CUSTOM_SYMBOL');
+  const iName = idx('SYMBOL_NAME');
+  const iExchange = idx('CUSTOM_EXCH');
+  if (iSecId < 0) return [];
+
+  const items: DhanUsInstrument[] = [];
+  for (let r = 1; r < lines.length; r++) {
+    const line = lines[r];
+    if (!line) continue;
+    const cols = splitCsvLine(line);
+    const securityId = (cols[iSecId] ?? '').trim();
+    const symbol = (
+      (iSymbol >= 0 ? cols[iSymbol] ?? '' : '') ||
+      (iTrading >= 0 ? cols[iTrading] ?? '' : '') ||
+      (iExchSymbol >= 0 ? cols[iExchSymbol] ?? '' : '')
+    )
+      .trim()
+      .toUpperCase();
+    if (!securityId || !symbol) continue;
+    const name =
+      (iCustom >= 0 ? cols[iCustom] ?? '' : '').trim() ||
+      (iName >= 0 ? cols[iName] ?? '' : '').trim() ||
+      symbol;
+    const exchange = (iExchange >= 0 ? cols[iExchange] ?? '' : '').trim();
+    items.push({ securityId, symbol, name, exchange });
+  }
+  return items;
+}
+
 export function searchInstruments(
   items: readonly DhanInstrument[],
   query: string,

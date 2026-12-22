@@ -4,6 +4,7 @@ import type { Db } from '@/lib/db/connect';
 import { assets, type Asset } from '@/lib/db/schema';
 import type { IsoDate } from '@/lib/domain/dates';
 import type { DhanTrade } from './client';
+import { isUsExchangeSegment } from './usTrades';
 
 const ETF_KEYWORDS = [
   'ETF',
@@ -64,9 +65,10 @@ export function resolveOrCreateAsset(
     .all() as Asset[];
 
   const isFno = isFnoSegment(trade.exchangeSegment);
+  const isUs = isUsExchangeSegment(trade.exchangeSegment);
   const tradingSym = (trade.tradingSymbol ?? '').trim().toUpperCase();
   const customSym = (trade.customSymbol ?? '').trim().toUpperCase();
-  const displayName = (trade.customSymbol || trade.tradingSymbol || trade.securityId).trim();
+  const displayName = (trade.displayName || trade.customSymbol || trade.tradingSymbol || trade.securityId).trim();
   const isin = (trade.isin ?? '').trim().toUpperCase();
 
   if (isFno) {
@@ -93,9 +95,42 @@ export function resolveOrCreateAsset(
     return { assetId: inserted.id, assetName: inserted.name, created: true };
   }
 
+  if (isUs) {
+    const ticker = customSym || tradingSym;
+    const matched = existingRows.find(
+      (a) =>
+        a.currency === 'USD' &&
+        (a.type === 'stock' || a.type === 'etf') &&
+        ticker !== '' &&
+        (a.symbol ?? '').trim().toUpperCase() === ticker,
+    );
+    if (matched) {
+      return { assetId: matched.id, assetName: matched.name, created: false };
+    }
+    const inferredType = inferEquityType(ticker, displayName);
+    const inferredClass = inferEquityClass(inferredType, ticker, displayName);
+    const inserted = tx
+      .insert(assets)
+      .values({
+        profileId,
+        name: displayName,
+        type: inferredType,
+        assetClass: inferredClass,
+        valuation: 'units',
+        symbol: ticker || trade.securityId,
+        currency: 'USD',
+        navStartDate: null,
+      })
+      .returning({ id: assets.id, name: assets.name })
+      .get();
+    return { assetId: inserted.id, assetName: inserted.name, created: true };
+  }
+
   // Equity / ETF: match by ISIN first, then case-insensitive tradingSymbol (or unnamed-symbol asset by name)
   const byIsin = isin
-    ? existingRows.find((a) => (a.symbol ?? '').trim().toUpperCase() === isin)
+    ? existingRows.find(
+        (a) => a.currency !== 'USD' && (a.symbol ?? '').trim().toUpperCase() === isin,
+      )
     : undefined;
   if (byIsin) {
     if (!byIsin.navStartDate || tradeDate < byIsin.navStartDate) {
@@ -110,8 +145,9 @@ export function resolveOrCreateAsset(
   const bySym = tradingSym
     ? existingRows.find(
         (a) =>
-          (a.symbol ?? '').trim().toUpperCase() === tradingSym ||
-          (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === tradingSym),
+          a.currency !== 'USD' &&
+          ((a.symbol ?? '').trim().toUpperCase() === tradingSym ||
+            (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === tradingSym)),
       )
     : undefined;
   if (bySym) {

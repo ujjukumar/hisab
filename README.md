@@ -62,7 +62,7 @@ prices backfills missing weekdays with a resumable, checkpointed run.
 - Binds to `127.0.0.1`, never `0.0.0.0`; telemetry off; fonts served locally.
 - The only runtime requests are the AMFI, NSE and BSE files, Yahoo Finance
   closes for a chosen benchmark, held US tickers and the USD/INR rate, and
-  configured broker/feed calls (Dhan API + scrip master CSV, Upstox prices; see
+  configured broker/feed calls (Dhan API + scrip master CSVs, Upstox prices; see
   [BROKERS.md](BROKERS.md)).
 - `data/`, `*.db*`, `*.db-wal`, `*.db-shm` and `.env*` are never committed.
 - Every name and number in `scripts/seed.ts` is invented. No real financial data

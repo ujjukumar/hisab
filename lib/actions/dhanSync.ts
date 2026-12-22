@@ -5,9 +5,14 @@ import { Decimal } from 'decimal.js';
 import { revalidatePath } from 'next/cache';
 import { AuthError, requireProfileAccess } from '@/lib/auth/session';
 import {
+  getDhanGlobalHoldings,
+  getDhanGlobalTrades,
   getDhanHoldings,
   getDhanTodayTrades,
   getDhanTradeHistory,
+  type DhanGlobalHolding,
+  type DhanGlobalTrade,
+  type DhanTrade,
 } from '@/lib/brokers/dhan/client';
 import {
   getDhanAccounts,
@@ -15,6 +20,8 @@ import {
   type DhanAccountConfig,
   type DhanAccountSummary,
 } from '@/lib/brokers/dhan/config';
+import { getDhanUsInstruments } from '@/lib/brokers/dhan/instrumentCache';
+import type { DhanUsInstrument } from '@/lib/brokers/dhan/instruments';
 import { resolveOrCreateAsset } from '@/lib/brokers/dhan/assetResolver';
 import {
   computeExistingHeldUnits,
@@ -22,6 +29,7 @@ import {
   type MappedInvestmentTxn,
   type SyncMode,
 } from '@/lib/brokers/dhan/mapper';
+import { isUsExchangeSegment, normalizeUsTrades } from '@/lib/brokers/dhan/usTrades';
 import { db } from '@/lib/db/client';
 import type { Db } from '@/lib/db/connect';
 import {
@@ -36,6 +44,7 @@ import {
 import { ACTION_LABELS } from '@/lib/domain/assets';
 import { addDays, isValidDate, today, type IsoDate } from '@/lib/domain/dates';
 import { computeHolding, linkedMoneyRow, type HoldingTxn } from '@/lib/domain/holdings';
+import { usdInrCloses } from '@/lib/feeds';
 import { failed, type ActionFailure } from '@/lib/validation/money';
 
 export type DhanAccountStatus = DhanAccountSummary & {
@@ -81,6 +90,8 @@ export type DhanPreviewItem = {
   productType: string;
   exchangeSegment: string;
   syncStatus: 'provisional' | 'settled';
+  usdPrice: string | null;
+  fxRate: string | null;
   status: 'new' | 'update' | 'skip_duplicate' | 'skip_oversell';
   reason: string | null;
 };
@@ -131,6 +142,40 @@ function findDhanWalletAccountId(tx: Db, profileId: number): number | null {
     (a) => a.type === 'wallet' && a.name.trim().toLowerCase() === 'dhan',
   );
   return fallbackWallet?.id ?? null;
+}
+
+function resolveUsSyncAccountId(
+  tx: Db,
+  profileId: number,
+  accountIdArg?: number | null,
+): { accountId: number | null; warning: string | null } {
+  if (accountIdArg === null) return { accountId: null, warning: null };
+  if (typeof accountIdArg === 'number') {
+    const owned = tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.id, accountIdArg), eq(accounts.profileId, profileId)))
+      .get();
+    if (!owned) {
+      throw new Error('That US Money account no longer exists. Choose another.');
+    }
+    return { accountId: owned.id, warning: null };
+  }
+  const profileAccounts = tx
+    .select({ id: accounts.id, name: accounts.name })
+    .from(accounts)
+    .where(and(eq(accounts.profileId, profileId), eq(accounts.archived, 0)))
+    .orderBy(asc(accounts.sortOrder), asc(accounts.id))
+    .all();
+  const usWallet = profileAccounts.find((a) => /dhan.*usa|usa.*dhan/i.test(a.name.trim()));
+  if (!usWallet) {
+    return {
+      accountId: null,
+      warning:
+        'No "Dhan USA account" found in Money for this profile — US trades imported without a linked account.',
+    };
+  }
+  return { accountId: usWallet.id, warning: null };
 }
 
 function resolveSyncAccountId(
@@ -271,29 +316,103 @@ export async function getDhanSyncStatus(): Promise<
   return { ok: true, accounts };
 }
 
-async function fetchAndMapForAccount(
+async function fetchUsTradesForSync(
   account: DhanAccountConfig,
   mode: SyncMode,
-  fromDateArg?: string,
-  toDateArg?: string,
-) {
-  const toDate: IsoDate =
-    toDateArg && isValidDate(toDateArg) ? toDateArg : today();
-  const prevSynced = latestSuccessfulEodDate(account.key);
-  const defaultFrom = prevSynced ? addDays(prevSynced, -3) : addDays(toDate, -90);
-  const fromDate: IsoDate =
-    mode === 'live'
-      ? today()
-      : fromDateArg && isValidDate(fromDateArg)
-        ? fromDateArg
-        : defaultFrom;
+  fromDate: IsoDate,
+  toDate: IsoDate,
+): Promise<{ trades: DhanTrade[]; warnings: string[] }> {
+  let raw: DhanGlobalTrade[];
+  try {
+    raw = await getDhanGlobalTrades(account);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Dhan Global Stocks API failed.';
+    // Accounts without US onboarding don't need a warning on every sync.
+    if (/INX-\d+|not\s+(?:onboarded|enabled|activated|available)/i.test(msg)) {
+      return { trades: [], warnings: [] };
+    }
+    return { trades: [], warnings: [`US stocks skipped: ${msg}`] };
+  }
+  if (!raw.length) return { trades: [], warnings: [] };
 
+  const filtered = raw.filter((t) => {
+    const date = (t.tradeDate ?? '').trim();
+    if (!isValidDate(date)) return false;
+    if (mode === 'live') {
+      return date >= addDays(today(), -2) && date <= today();
+    }
+    return date >= fromDate && date <= toDate;
+  });
+  if (!filtered.length) return { trades: [], warnings: [] };
+
+  let instruments: Map<string, DhanUsInstrument>;
+  try {
+    instruments = await getDhanUsInstruments();
+  } catch {
+    instruments = new Map();
+  }
+  if (filtered.some((t) => !instruments.has(t.securityId))) {
+    try {
+      const holdings = await getDhanGlobalHoldings(account);
+      for (const h of holdings) {
+        if (!instruments.has(h.securityId)) {
+          instruments.set(h.securityId, {
+            securityId: h.securityId,
+            symbol: h.tradingSymbol.trim().toUpperCase(),
+            name: (h.displayName ?? '').trim() || h.tradingSymbol,
+            exchange: (h.exchange ?? '').trim(),
+          });
+        }
+      }
+    } catch {
+      // Unknown securities are reported by normalizeUsTrades below.
+    }
+  }
+  if (!instruments.size) {
+    return {
+      trades: [],
+      warnings: ["US stocks skipped: couldn't load Dhan's US instrument list."],
+    };
+  }
+
+  const dates = filtered
+    .map((t) => (t.tradeDate ?? '').trim())
+    .filter(isValidDate)
+    .sort();
+  const first = dates[0]!;
+  const last = dates[dates.length - 1]!;
+  let fxRates: Map<IsoDate, string>;
+  try {
+    fxRates = await usdInrCloses(addDays(first, -7), last);
+  } catch (error) {
+    return {
+      trades: [],
+      warnings: [
+        `US stocks skipped: ${
+          error instanceof Error ? error.message : 'Could not fetch the USD/INR rate.'
+        }`,
+      ],
+    };
+  }
+  return normalizeUsTrades(filtered, instruments, fxRates);
+}
+
+async function fetchRawTradesForSync(
+  account: DhanAccountConfig,
+  mode: SyncMode,
+  fromDate: IsoDate,
+  toDate: IsoDate,
+): Promise<{ rawTrades: DhanTrade[]; warnings: string[] }> {
   let rawTrades =
     mode === 'live'
       ? await getDhanTodayTrades(account)
       : await getDhanTradeHistory(account, fromDate, toDate);
 
-  if (mode === 'live' && rawTrades.some((t) => !t.isin)) {
+  // Live /v2/trades omits ISIN; enrich from /v2/holdings so we match existing ISIN assets.
+  if (
+    mode === 'live' &&
+    rawTrades.some((t) => !isUsExchangeSegment(t.exchangeSegment) && !t.isin)
+  ) {
     try {
       const holdings = await getDhanHoldings(account);
       const isinBySecId = new Map<string, string>();
@@ -314,6 +433,34 @@ async function fetchAndMapForAccount(
     }
   }
 
+  const us = await fetchUsTradesForSync(account, mode, fromDate, toDate);
+  return { rawTrades: [...rawTrades, ...us.trades], warnings: us.warnings };
+}
+
+async function fetchAndMapForAccount(
+  account: DhanAccountConfig,
+  mode: SyncMode,
+  fromDateArg?: string,
+  toDateArg?: string,
+) {
+  const toDate: IsoDate =
+    toDateArg && isValidDate(toDateArg) ? toDateArg : today();
+  const prevSynced = latestSuccessfulEodDate(account.key);
+  const defaultFrom = prevSynced ? addDays(prevSynced, -3) : addDays(toDate, -90);
+  const fromDate: IsoDate =
+    mode === 'live'
+      ? today()
+      : fromDateArg && isValidDate(fromDateArg)
+        ? fromDateArg
+        : defaultFrom;
+
+  const { rawTrades, warnings: tradeWarnings } = await fetchRawTradesForSync(
+    account,
+    mode,
+    fromDate,
+    toDate,
+  );
+
   const profileAssets = db
     .select()
     .from(assets)
@@ -332,6 +479,7 @@ async function fetchAndMapForAccount(
   }
 
   const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
+  mapped.warnings.unshift(...tradeWarnings);
   return { fromDate, toDate, prevSynced, profileAssets, mapped };
 }
 
@@ -340,21 +488,35 @@ function findMatchingAsset(
   trade: { symbol: string; tradingSymbol?: string; isin: string | null; exchangeSegment: string },
 ): Asset | undefined {
   const isFno = trade.exchangeSegment.toUpperCase().includes('FNO');
+  const isUs = isUsExchangeSegment(trade.exchangeSegment);
   const sym = (trade.tradingSymbol ?? trade.symbol).trim().toUpperCase();
   const isin = (trade.isin ?? '').trim().toUpperCase();
   if (isFno) {
     const fnoSym = trade.symbol.trim().toUpperCase();
     return profileAssets.find((a) => a.type === 'fno' && (a.symbol ?? '').trim().toUpperCase() === fnoSym);
   }
+  if (isUs) {
+    return sym
+      ? profileAssets.find(
+          (a) =>
+            a.currency === 'USD' &&
+            (a.type === 'stock' || a.type === 'etf') &&
+            (a.symbol ?? '').trim().toUpperCase() === sym,
+        )
+      : undefined;
+  }
   if (isin) {
-    const byIsin = profileAssets.find((a) => (a.symbol ?? '').trim().toUpperCase() === isin);
+    const byIsin = profileAssets.find(
+      (a) => a.currency !== 'USD' && (a.symbol ?? '').trim().toUpperCase() === isin,
+    );
     if (byIsin) return byIsin;
   }
   return sym
     ? profileAssets.find(
         (a) =>
-          (a.symbol ?? '').trim().toUpperCase() === sym ||
-          (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === sym),
+          a.currency !== 'USD' &&
+          ((a.symbol ?? '').trim().toUpperCase() === sym ||
+            (!(a.symbol ?? '').trim() && a.name.trim().toUpperCase() === sym)),
       )
     : undefined;
 }
@@ -454,6 +616,11 @@ export async function previewDhanSync(input: {
           productType: r.productType,
           exchangeSegment: r.exchangeSegment,
           syncStatus: r.syncStatus,
+          usdPrice:
+            r.assetKeyTrade.usdPrice != null
+              ? new Decimal(r.assetKeyTrade.usdPrice).toFixed(2)
+              : null,
+          fxRate: r.assetKeyTrade.fxRate ?? null,
         };
 
         const existing = existingByExt.get(r.externalId);
@@ -526,6 +693,7 @@ async function runSyncForAccount(
   toDateArg?: string,
   approvedExternalIds?: ReadonlySet<string>,
   linkedAccountIdArg?: number | null,
+  usLinkedAccountIdArg?: number | null,
 ): Promise<DhanSyncResult> {
   const toDate: IsoDate =
     toDateArg && isValidDate(toDateArg) ? toDateArg : today();
@@ -539,32 +707,12 @@ async function runSyncForAccount(
         : defaultFrom;
 
   try {
-    let rawTrades =
-      mode === 'live'
-        ? await getDhanTodayTrades(account)
-        : await getDhanTradeHistory(account, fromDate, toDate);
-
-    // Live /v2/trades omits ISIN; enrich from /v2/holdings so we match existing ISIN assets.
-    if (mode === 'live' && rawTrades.some((t) => !t.isin)) {
-      try {
-        const holdings = await getDhanHoldings(account);
-        const isinBySecId = new Map<string, string>();
-        const isinBySym = new Map<string, string>();
-        for (const h of holdings) {
-          if (!h.isin) continue;
-          isinBySecId.set(h.securityId, h.isin);
-          isinBySym.set(h.tradingSymbol.trim().toUpperCase(), h.isin);
-        }
-        rawTrades = rawTrades.map((t) => {
-          if (t.isin) return t;
-          const sym = (t.tradingSymbol ?? '').trim().toUpperCase();
-          const matchedIsin = isinBySecId.get(t.securityId) ?? (sym ? isinBySym.get(sym) : undefined);
-          return matchedIsin ? { ...t, isin: matchedIsin } : t;
-        });
-      } catch {
-        // Non-fatal: fall back to tradingSymbol matching
-      }
-    }
+    const { rawTrades, warnings: tradeWarnings } = await fetchRawTradesForSync(
+      account,
+      mode,
+      fromDate,
+      toDate,
+    );
 
     // Build initial held map for F&O symbol lookup
     const profileAssets = db
@@ -585,6 +733,7 @@ async function runSyncForAccount(
     }
 
     const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
+    mapped.warnings.unshift(...tradeWarnings);
     if (approvedExternalIds) {
       mapped.rows = mapped.rows.filter((r) => approvedExternalIds.has(r.externalId));
     }
@@ -602,6 +751,14 @@ async function runSyncForAccount(
         linkedAccountIdArg,
       );
       if (accountWarning) warnings.push(accountWarning);
+
+      const hasUsRows = mapped.rows.some((r) => isUsExchangeSegment(r.exchangeSegment));
+      let usLinkedAccountId: number | null = null;
+      if (hasUsRows) {
+        const resolvedUs = resolveUsSyncAccountId(txDb, account.profileId, usLinkedAccountIdArg);
+        usLinkedAccountId = resolvedUs.accountId;
+        if (resolvedUs.warning) warnings.push(resolvedUs.warning);
+      }
 
       // Group mapped rows by resolved assetId to enforce OversellError safety chronologically
       const byAsset = new Map<number, { assetName: string; rows: typeof mapped.rows }>();
@@ -694,14 +851,17 @@ async function runSyncForAccount(
               })
               .returning({ id: investmentTransactions.id })
               .get();
-            if (linkedAccountId !== null) {
+            const rowAccountId = isUsExchangeSegment(r.exchangeSegment)
+              ? usLinkedAccountId
+              : linkedAccountId;
+            if (rowAccountId !== null) {
               upsertLinkedMoneyTxn(
                 txDb,
                 account.profileId,
                 inserted.id,
                 assetName,
                 r,
-                linkedAccountId,
+                rowAccountId,
                 true,
                 nowIso,
               );
@@ -731,7 +891,7 @@ async function runSyncForAccount(
               existing.id,
               assetName,
               r,
-              linkedAccountId,
+              isUsExchangeSegment(r.exchangeSegment) ? usLinkedAccountId : linkedAccountId,
               existing.action !== r.action,
               nowIso,
             );
@@ -804,6 +964,7 @@ export async function syncDhanAccount(input: {
   toDate?: string;
   approvedExternalIds?: string[];
   accountId?: number | null;
+  usAccountId?: number | null;
 }): Promise<DhanSyncResult> {
   try {
     await requireProfileAccess({ write: true });
@@ -828,6 +989,7 @@ export async function syncDhanAccount(input: {
     input.toDate,
     approvedSet,
     input.accountId,
+    input.usAccountId,
   );
 }
 
@@ -919,6 +1081,14 @@ export async function getDhanHoldingsReconciliation(
 
   try {
     const dhanHoldings = await getDhanHoldings(account);
+    let globalHoldings: DhanGlobalHolding[] = [];
+    let globalLoaded = false;
+    try {
+      globalHoldings = await getDhanGlobalHoldings(account);
+      globalLoaded = true;
+    } catch {
+      // Account may not have US onboarding; Indian reconciliation still works.
+    }
     const profileAssets = db
       .select()
       .from(assets)
@@ -929,6 +1099,7 @@ export async function getDhanHoldingsReconciliation(
       (a) => a.type === 'stock' || a.type === 'etf',
     );
     const hisaabByIsin = new Map<string, { symbol: string; qty: number }>();
+    const hisaabByUs = new Map<string, { symbol: string; qty: number }>();
 
     for (const a of deliveryAssets) {
       const rawTxns = db
@@ -937,6 +1108,13 @@ export async function getDhanHoldingsReconciliation(
         .where(eq(investmentTransactions.assetId, a.id))
         .all()
         .filter((t) => t.action !== 'intraday');
+      if (a.currency === 'USD') {
+        const qty = computeHolding(rawTxns as HoldingTxn[]).units.toNumber();
+        if (qty <= 0) continue;
+        const key = (a.symbol ?? a.name).trim().toUpperCase();
+        hisaabByUs.set(key, { symbol: key, qty });
+        continue;
+      }
       const isIndian =
         /^IN[A-Z0-9]{10}$/.test((a.symbol ?? '').trim().toUpperCase()) ||
         rawTxns.some((t) => t.source === 'dhan');
@@ -977,6 +1155,37 @@ export async function getDhanHoldingsReconciliation(
         diff: -h.qty,
         status: 'missing_in_dhan',
       });
+    }
+
+    if (globalLoaded) {
+      const seenUs = new Set<string>();
+      for (const dh of globalHoldings) {
+        const ticker = dh.tradingSymbol.trim().toUpperCase();
+        if (!ticker) continue;
+        seenUs.add(ticker);
+        const h = hisaabByUs.get(ticker);
+        const hisaabQty = h?.qty ?? 0;
+        const diff = dh.quantity - hisaabQty;
+        items.push({
+          isin: '',
+          symbol: ticker,
+          dhanQty: dh.quantity,
+          hisaabQty,
+          diff,
+          status: !h ? 'missing_in_hisaab' : Math.abs(diff) < 1e-6 ? 'match' : 'mismatch',
+        });
+      }
+      for (const [key, h] of hisaabByUs) {
+        if (seenUs.has(key)) continue;
+        items.push({
+          isin: '',
+          symbol: key,
+          dhanQty: 0,
+          hisaabQty: h.qty,
+          diff: -h.qty,
+          status: 'missing_in_dhan',
+        });
+      }
     }
 
     return { ok: true, accountKey: account.key, items };

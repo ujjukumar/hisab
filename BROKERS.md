@@ -17,12 +17,13 @@ Quick reference for interacting with **Dhan** (trade sync, holdings, fund limits
 - Tokens are cached in `.cache/dhan-tokens.json` (`0600` on Linux) and reused until 30 minutes before JWT expiry (`~24h` TTL). **Avoid calling `generateAccessToken` manually** when a valid cached token exists — Dhan enforces a **2-minute cooldown** between token generation calls.
 
 ### Sync & Holdings in Hisaab (`/investments/import`)
-Handled by `lib/actions/dhanSync.ts`, `lib/brokers/dhan/client.ts`, `lib/brokers/dhan/mapper.ts`, and `lib/brokers/dhan/assetResolver.ts`:
+Handled by `lib/actions/dhanSync.ts`, `lib/brokers/dhan/client.ts`, `lib/brokers/dhan/mapper.ts`, `lib/brokers/dhan/usTrades.ts`, and `lib/brokers/dhan/assetResolver.ts`:
 - **Sync EOD**: pulls settled trades (`GET /v2/trades/{fromDate}/{toDate}/{page}`, 90-day chunks) including statutory charges (`brokerageCharges`, `stt`, `sebiTax`, `serviceTax`, `exchangeTransactionCharges`, `stampDuty`) and marks rows `settled`.
 - **Live trades**: pulls today's fills (`GET /v2/trades`) as `provisional` (`₹0` fees) until replaced by settled EOD sync.
+- **US stocks & ETFs**: pulls Dhan Global Stocks trades (`GET /v2/globalstocks/trades`), maps each security ID to its ticker and name from `https://api-global-stocks.dhan.co/api-data/us-stock-scrip-master.csv` (cached in `.cache/dhan-us-scrip-master.csv`, 24h TTL), and converts USD prices and charges to INR at Yahoo Finance's `INR=X` USD/INR rate for the trade date (latest earlier rate when that day has none). Existing USD assets match by ticker; new ones are created with `currency = 'USD'` and the ticker in `symbol`.
 - **Custom date range**: previews matched/new/skipped rows before importing.
-- **Check holdings**: compares Dhan CNC/MTF quantities (`GET /v2/holdings`) with Hisaab holdings.
-- **Dhan Wallet linking**: synced trades default to creating/updating linked cash rows in the profile's unarchived `Dhan Wallet` Money account (adjustable in the UI selector).
+- **Check holdings**: compares Dhan CNC/MTF quantities (`GET /v2/holdings`) and US holdings (`GET /v2/globalstocks/holdings`) with Hisaab holdings.
+- **Money account linking**: Indian trades default to the profile's unarchived `Dhan Wallet` Money account; US trades default to `Dhan USA account`. Both are adjustable in the UI selectors.
 
 ### Order Placement (`/investments/orders`)
 Handled by `lib/actions/dhanOrders.ts`, `lib/brokers/dhan/orders.ts`, `lib/brokers/dhan/orderSchemas.ts`, and `lib/brokers/dhan/instrumentCache.ts`:
@@ -49,6 +50,9 @@ Useful read-only `GET` endpoints on `https://api.dhan.co`:
 | `/v2/trades/{fromDate}/{toDate}/{page}` | Settled trades (`YYYY-MM-DD`, 0-indexed page) |
 | `/v2/fundlimit` | Wallet cash balance (`sodLimit`, `availabelBalance`, `withdrawableBalance`, `utilizedAmount`) |
 | `/v2/ledger?from-date=YYYY-MM-DD&to-date=YYYY-MM-DD` | Cash payins/payouts, DP/DDPI fees, trade settlements |
+| `/v2/globalstocks/holdings` | US stock/ETF holdings (ticker, qty, USD LTP/avg cost) |
+| `/v2/globalstocks/trades` | US executed trades (USD prices/charges, `tradeDate` in US date) |
+| `/v2/globalstocks/fundlimit` | US cash balance (USD) |
 
 Example (run in repo root without printing secrets):
 ```bash

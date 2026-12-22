@@ -4,6 +4,7 @@ import type { InvestmentTransaction } from '@/lib/db/schema';
 import type { IsoDate } from '@/lib/domain/dates';
 import type { Paise } from '@/lib/domain/money';
 import type { DhanTrade } from './client';
+import { isUsExchangeSegment } from './usTrades';
 
 export type SyncMode = 'eod' | 'live';
 
@@ -53,6 +54,10 @@ function tradeDisplaySymbol(t: DhanTrade): string {
 
 function isFnoSegment(segment: string): boolean {
   return segment.toUpperCase().includes('FNO');
+}
+
+function orderExternalId(clientId: string, trade: DhanTrade, orderId: string): string {
+  return `${clientId}:${isUsExchangeSegment(trade.exchangeSegment) ? 'us:' : ''}order:${orderId}`;
 }
 
 /**
@@ -318,7 +323,7 @@ export function mapDhanTrades(
               fees: ord.feesPaise,
               note: `Dhan order ${ord.orderId}`,
               source: 'dhan',
-              externalId: `${clientId}:order:${ord.orderId}`,
+              externalId: orderExternalId(clientId, ord.sampleTrade, ord.orderId),
               syncStatus: mode === 'eod' ? 'settled' : 'provisional',
               productType: ord.productType,
               exchangeSegment: ord.exchangeSegment,
@@ -339,7 +344,7 @@ export function mapDhanTrades(
               fees: ord.feesPaise,
               note: `Dhan order ${ord.orderId}`,
               source: 'dhan',
-              externalId: `${clientId}:order:${ord.orderId}`,
+              externalId: orderExternalId(clientId, ord.sampleTrade, ord.orderId),
               syncStatus: mode === 'eod' ? 'settled' : 'provisional',
               productType: ord.productType,
               exchangeSegment: ord.exchangeSegment,
@@ -403,6 +408,23 @@ function orderToSlice(ord: OrderAgg, takeQty?: Decimal): OrderSlice {
   };
 }
 
+function deliveryNote(s: OrderSlice): string {
+  const t = s.ord.sampleTrade;
+  if (!isUsExchangeSegment(t.exchangeSegment) || !t.fxRate) {
+    return `Dhan ${s.ord.productType} order ${s.ord.orderId}`;
+  }
+  const fx = new Decimal(t.fxRate);
+  const valueUsd = s.valueRupees.div(fx);
+  const feesUsd = new Decimal(s.feesPaise).div(100).div(fx);
+  const netUsd = s.ord.side === 'BUY' ? valueUsd.plus(feesUsd) : valueUsd.minus(feesUsd);
+  const avgUsd = s.valueRupees.div(s.qty).div(fx);
+  return `Dhan US order ${s.ord.orderId}. $${avgUsd
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    .toFixed(2)}/unit, $${netUsd
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    .toFixed(2)} net at ${t.fxRate}`;
+}
+
 function toDeliveryRow(clientId: string, s: OrderSlice, mode: SyncMode): MappedInvestmentTxn {
   const avgPrice = s.valueRupees.div(s.qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP);
   return {
@@ -414,9 +436,9 @@ function toDeliveryRow(clientId: string, s: OrderSlice, mode: SyncMode): MappedI
     sellPrice: null,
     amount: toPaise(s.valueRupees),
     fees: s.feesPaise,
-    note: `Dhan ${s.ord.productType} order ${s.ord.orderId}`,
+    note: deliveryNote(s),
     source: 'dhan',
-    externalId: `${clientId}:order:${s.ord.orderId}`,
+    externalId: orderExternalId(clientId, s.ord.sampleTrade, s.ord.orderId),
     syncStatus: mode === 'eod' ? 'settled' : 'provisional',
     productType: s.ord.productType,
     exchangeSegment: s.ord.exchangeSegment,
@@ -514,7 +536,9 @@ function mapDeliveryDayOrders(
       fees: totalFees,
       note: `Dhan same-day intraday (${orderIds})`,
       source: 'dhan',
-      externalId: `${clientId}:cnc-intraday:${date}:${secId}`,
+      externalId: `${clientId}:${
+        isUsExchangeSegment(sample.exchangeSegment) ? 'us:' : ''
+      }cnc-intraday:${date}:${secId}`,
       syncStatus: mode === 'eod' ? 'settled' : 'provisional',
       productType: pairedBuys[0]!.ord.productType,
       exchangeSegment: pairedBuys[0]!.ord.exchangeSegment,
