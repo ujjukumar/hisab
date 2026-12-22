@@ -42,6 +42,7 @@ import {
   transactions,
   type Asset,
   type BrokerSyncRun,
+  type InvestmentTransaction,
 } from '@/lib/db/schema';
 import { applyFxRates } from '@/lib/actions/applyPrices';
 import { accountBalance } from '@/lib/domain/balances';
@@ -270,15 +271,49 @@ function usdContextForProfile(profileId: number, usAccountIdArg?: number | null)
   };
 }
 
+type UsOverride = { fxRate: string | null; usdFees: number | null };
+
+/** Stored rate/fees for already-imported US orders, so a re-sync reprices them identically. */
+function usOverridesForProfile(
+  profileId: number,
+  rows: readonly MappedInvestmentTxn[],
+): Map<string, UsOverride> {
+  const ids = new Set(
+    rows.filter((r) => isUsExchangeSegment(r.exchangeSegment)).map((r) => r.externalId),
+  );
+  const out = new Map<string, UsOverride>();
+  if (!ids.size) return out;
+  for (const t of db
+    .select({
+      externalId: investmentTransactions.externalId,
+      fxRate: investmentTransactions.fxRate,
+      usdFees: investmentTransactions.usdFees,
+    })
+    .from(investmentTransactions)
+    .where(eq(investmentTransactions.profileId, profileId))
+    .all()) {
+    if (t.externalId && ids.has(t.externalId)) {
+      out.set(t.externalId, { fxRate: t.fxRate, usdFees: t.usdFees });
+    }
+  }
+  return out;
+}
+
 /** Reprice US rows from their native dollars at the USD cost-pool rate (market rate when no pool). */
-function applyUsCostRate(rows: MappedInvestmentTxn[], costRate: string | null): void {
+function applyUsCostRate(
+  rows: MappedInvestmentTxn[],
+  costRate: string | null,
+  overrides: ReadonlyMap<string, UsOverride> = new Map(),
+): void {
   for (const r of rows) {
     if (!isUsExchangeSegment(r.exchangeSegment) || r.usdAmount == null || r.usdPrice == null) {
       continue;
     }
-    const rate = costRate ?? r.fxRate;
+    const ov = overrides.get(r.externalId);
+    const rate = ov?.fxRate ?? costRate ?? r.fxRate;
     if (!rate) continue;
-    const usdFees = r.usdFees ?? 0;
+    const usdFees = ov?.usdFees ?? r.usdFees ?? 0;
+    r.usdFees = usdFees;
     r.fxRate = rate;
     r.price = new Decimal(r.usdPrice)
       .times(rate)
@@ -290,6 +325,32 @@ function applyUsCostRate(rows: MappedInvestmentTxn[], costRate: string | null): 
     const orderId = r.externalId.split(':order:')[1] ?? r.assetKeyTrade.orderId;
     r.note = `Dhan US order ${orderId}. $${new Decimal(r.usdPrice).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)}/unit, $${new Decimal(netCents).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)} net at ${rate}`;
   }
+}
+
+const sameDecimal = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  if (a == null || b == null) return a == null && b == null;
+  return new Decimal(a).eq(b);
+};
+
+/** True when an incoming Dhan row would write exactly what is already stored. */
+function sameAsExisting(r: MappedInvestmentTxn, e: InvestmentTransaction): boolean {
+  return (
+    e.date === r.date &&
+    e.action === r.action &&
+    sameDecimal(e.units, r.units) &&
+    sameDecimal(e.price, r.price) &&
+    sameDecimal(e.sellPrice, r.sellPrice) &&
+    e.amount === r.amount &&
+    e.fees === r.fees &&
+    e.note === r.note &&
+    e.syncStatus === r.syncStatus &&
+    e.productType === r.productType &&
+    e.exchangeSegment === r.exchangeSegment &&
+    (e.fxRate ?? null) === (r.fxRate ?? null) &&
+    sameDecimal(e.usdPrice, r.usdPrice) &&
+    e.usdAmount === (r.usdAmount ?? null) &&
+    e.usdFees === (r.usdFees ?? null)
+  );
 }
 
 function upsertLinkedMoneyTxn(
@@ -587,7 +648,11 @@ async function fetchAndMapForAccount(
   }
 
   const mapped = mapDhanTrades(account.clientId, rawTrades, mode, existingHeld);
-  applyUsCostRate(mapped.rows, usdContextForProfile(account.profileId, undefined).rate);
+  applyUsCostRate(
+    mapped.rows,
+    usdContextForProfile(account.profileId, undefined).rate,
+    usOverridesForProfile(account.profileId, mapped.rows),
+  );
   mapped.warnings.unshift(...tradeWarnings);
   return { fromDate, toDate, prevSynced, profileAssets, mapped };
 }
@@ -774,6 +839,8 @@ export async function previewDhanSync(input: {
 
         if (!existing) {
           items.push({ ...baseItem, status: 'new', reason: null });
+        } else if (sameAsExisting(r, existing)) {
+          items.push({ ...baseItem, status: 'skip_duplicate', reason: 'Already in Hisaab' });
         } else if (mode === 'eod' || existing.syncStatus === 'provisional') {
           items.push({
             ...baseItem,
@@ -857,7 +924,11 @@ async function runSyncForAccount(
     );
     if (usRowsAll.length) {
       const ctx = usdContextForProfile(account.profileId, usLinkedAccountIdArg);
-      applyUsCostRate(mapped.rows, ctx.rate);
+      applyUsCostRate(
+        mapped.rows,
+        ctx.rate,
+        usOverridesForProfile(account.profileId, mapped.rows),
+      );
       if (ctx.account?.currency === 'USD' && ctx.accountId !== null) {
         try {
           const fund = await getDhanGlobalFundLimit(account);
@@ -1042,6 +1113,8 @@ async function runSyncForAccount(
               );
             }
             imported++;
+          } else if (sameAsExisting(r, existing)) {
+            skipped++;
           } else if (mode === 'eod' || existing.syncStatus === 'provisional') {
             tx.update(investmentTransactions)
               .set({
