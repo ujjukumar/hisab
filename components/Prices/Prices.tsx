@@ -7,9 +7,7 @@ import { useToast } from '@/components/Toast/Toast';
 import { priceJobStatus, recheckMissingPrices, startPriceJob, stopPriceJob } from '@/lib/actions/priceJob';
 import type { PriceJobStatus } from '@/lib/actions/priceJobStore';
 import {
-  backfillUpstoxPrices,
   refreshPrices,
-  refreshUpstoxPrices,
   setAutoPrices,
 } from '@/lib/actions/prices';
 import type { IsoDate } from '@/lib/domain/dates';
@@ -66,60 +64,6 @@ export function UpdatePricesButton({
         {pending ? 'Updating…' : label}
       </Button>
       <span className="muted">{upstoxConfigured ? 'Upstox + AMFI' : 'Bhavcopy + AMFI'}</span>
-    </div>
-  );
-}
-
-/** Fast Upstox-only latest quotes and first-buy-date historical backfill for stocks/ETFs. */
-export function UpstoxPricesButtons({ configured }: { configured: boolean }) {
-  const toast = useToast();
-  const router = useRouter();
-  const [pendingLive, startLive] = useTransition();
-  const [pendingBackfill, startBackfill] = useTransition();
-
-  if (!configured) {
-    return (
-      <p className="muted">
-        Set <code>UPSTOX_ANALYTICS_TOKEN</code> in <code>.env.local</code> for fast live stock/ETF
-        quotes.
-      </p>
-    );
-  }
-
-  return (
-    <div className={styles.rowActions}>
-      <Button
-        type="button"
-        variant="secondary"
-        aria-disabled={pendingLive}
-        onClick={() =>
-          !pendingLive &&
-          startLive(async () => {
-            const r = await refreshUpstoxPrices();
-            toast(r.ok ? `Updated ${r.updated} stocks/ETFs via Upstox` : r.message);
-            if (r.ok) router.refresh();
-          })
-        }
-      >
-        {pendingLive ? 'Fetching…' : 'Live prices (Upstox)'}
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        aria-disabled={pendingBackfill}
-        onClick={() =>
-          !pendingBackfill &&
-          startBackfill(async () => {
-            const r = await backfillUpstoxPrices();
-            toast(
-              r.ok ? `Backfilled ${r.updated} daily prices from first buy date` : r.message,
-            );
-            if (r.ok) router.refresh();
-          })
-        }
-      >
-        {pendingBackfill ? 'Backfilling…' : 'Backfill history (Upstox)'}
-      </Button>
     </div>
   );
 }

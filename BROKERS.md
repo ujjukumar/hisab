@@ -91,7 +91,7 @@ console.log(await res.json());
 
 ### Triggers in the UI (`lib/actions/prices.ts`, `components/Prices/Prices.tsx`)
 - **Update prices now** (`refreshPrices`): updates held mutual funds via AMFI and held stocks/ETFs via Upstox LTP (or bhavcopy if Upstox is off). Also runs once per day automatically on open when *Automatic prices* is enabled.
-- **Live prices (Upstox)** (`refreshUpstoxPrices` in Settings): fast Upstox-only latest quote refresh for held stocks/ETFs.
+- **Update prices now** (Settings): fetches latest stock/ETF quotes via Upstox (or NSE/BSE bhavcopy if unconfigured) and mutual fund NAVs via AMFI.
 - **Backfill Upstox history** (`backfillUpstoxPrices` in Settings, also runs inside **Fetch past prices**): fills missing daily closes from first purchase date via Upstox V3 historical candles.
 
 ### US Stocks & ETFs (Yahoo Finance)

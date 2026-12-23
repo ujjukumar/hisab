@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { AuthError, getSession, requireAdmin } from '@/lib/auth/session';
+import { getSession, guardAdmin, requireAdmin } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { addDays, today } from '@/lib/domain/dates';
 import { settings } from '@/lib/db/schema';
@@ -84,6 +84,12 @@ async function runJob(id: string, owner: string): Promise<void> {
         updated: jobAfterUs.updated + usBackfill.updated,
       });
     }
+    let asOf = today();
+    const initialJob = current(id, owner);
+    if (!initialJob) return;
+    const attemptedSet = new Set(initialJob.attempted);
+    let queue = pendingPriceNeeds(allPortfolioDataForAdmin(), asOf, attemptedSet, priceGaps());
+    let qi = 0;
     while (true) {
       const job = current(id, owner);
       if (!job) return;
@@ -91,14 +97,14 @@ async function runJob(id: string, owner: string): Promise<void> {
         if (job.state === 'stopping') writePriceJob(db, { ...job, state: 'stopped', date: null });
         return;
       }
-      const asOf = today();
-      const needs = pendingPriceNeeds(
-        allPortfolioDataForAdmin(),
-        asOf,
-        new Set(job.attempted),
-        priceGaps(),
-      );
-      const need = needs[0];
+      // Refresh once only if the job crossed midnight in India time.
+      const nowDate = today();
+      if (nowDate !== asOf) {
+        asOf = nowDate;
+        queue = pendingPriceNeeds(allPortfolioDataForAdmin(), asOf, attemptedSet, priceGaps());
+        qi = 0;
+      }
+      const need = queue[qi++];
       if (!need) {
         const skipped = job.failedDates ?? 0;
         writePriceJob(db, {
@@ -120,10 +126,11 @@ async function runJob(id: string, owner: string): Promise<void> {
         });
         return;
       }
+      const remaining = queue.length - (qi - 1);
       writePriceJob(db, {
         ...job,
         date: need.date,
-        total: Math.max(job.total, job.done + needs.length),
+        total: Math.max(job.total, job.done + remaining),
       });
       // One whole-market AMFI file per date; its size tells a published file from a missing one.
       const result = await fetchAndSave(
@@ -152,12 +159,11 @@ async function runJob(id: string, owner: string): Promise<void> {
         return;
       }
       // A date that failed is left for the next run; the rest of this run carries on.
+      const keys = need.linked.map((asset) => priceWorkKey(need, asset.id));
+      for (const k of keys) attemptedSet.add(k);
       writePriceJob(db, {
         ...latest,
-        attempted: [
-          ...latest.attempted,
-          ...need.linked.map((asset) => priceWorkKey(need, asset.id)),
-        ],
+        attempted: [...latest.attempted, ...keys],
         done: latest.done + 1,
         updated: latest.updated + result.updated,
         failedDates: result.unavailable ? (latest.failedDates ?? 0) + 1 : latest.failedDates,
@@ -263,18 +269,14 @@ export async function stopPriceJob(): Promise<PriceJobStatus | null> {
 
 /** Forget prices recorded as not published, so the next run looks for them again. */
 export async function recheckMissingPrices(): Promise<{ ok: true } | ActionFailure> {
-  try {
-    await requireAdmin();
-  } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
-    throw error;
-  }
-  const job = readPriceJob(db);
-  if (job?.state === 'running' || job?.state === 'stopping')
-    return failed('Wait for past prices to finish, then check again.');
-  db.transaction((tx) => {
-    tx.delete(settings).where(eq(settings.key, ABSENT_PRICES_SETTING)).run();
+  return guardAdmin(() => {
+    const job = readPriceJob(db);
+    if (job?.state === 'running' || job?.state === 'stopping')
+      return failed('Wait for past prices to finish, then check again.');
+    db.transaction((tx) => {
+      tx.delete(settings).where(eq(settings.key, ABSENT_PRICES_SETTING)).run();
+    });
+    revalidatePath('/settings');
+    return { ok: true as const };
   });
-  revalidatePath('/settings');
-  return { ok: true };
 }

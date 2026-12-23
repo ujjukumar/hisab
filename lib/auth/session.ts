@@ -7,6 +7,7 @@ import { cache } from 'react';
 import { db, sqlite } from '@/lib/db/client';
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME } from '@/lib/db/defaults';
 import { profiles } from '@/lib/db/schema';
+import type { ActionFailure } from '@/lib/validation/money';
 import {
   canWriteProfile,
   getSessionContext,
@@ -154,4 +155,50 @@ export function apiAuthErrorResponse(error: unknown): Response {
     );
   }
   throw error;
+}
+
+const authFail = (error: AuthError): ActionFailure => ({
+  ok: false,
+  message: error.message,
+  fieldErrors: {},
+});
+
+export async function guardAuth<T>(
+  fn: (session: SessionContext) => Promise<T> | T,
+): Promise<T | ActionFailure> {
+  let session: SessionContext;
+  try {
+    session = await requireAuth();
+  } catch (error) {
+    if (error instanceof AuthError) return authFail(error);
+    throw error;
+  }
+  return fn(session);
+}
+
+export async function guardAdmin<T>(
+  fn: (session: SessionContext) => Promise<T> | T,
+): Promise<T | ActionFailure> {
+  let session: SessionContext;
+  try {
+    session = await requireAdmin();
+  } catch (error) {
+    if (error instanceof AuthError) return authFail(error);
+    throw error;
+  }
+  return fn(session);
+}
+
+export async function guardProfile<T>(
+  write: boolean,
+  fn: (profileId: number, session: SessionContext & { activeProfile: AccessibleProfile }) => Promise<T> | T,
+): Promise<T | ActionFailure> {
+  let session: SessionContext & { activeProfile: AccessibleProfile };
+  try {
+    session = await requireProfileAccess({ write });
+  } catch (error) {
+    if (error instanceof AuthError) return authFail(error);
+    throw error;
+  }
+  return fn(session.activeProfile.id, session);
 }
