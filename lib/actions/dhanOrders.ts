@@ -2,6 +2,7 @@
 
 import { and, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import type { z } from 'zod';
 import { AuthError, requireProfileAccess } from '@/lib/auth/session';
 import {
   calculateDhanMargin,
@@ -81,6 +82,11 @@ export type DhanOrderActionResult =
     }
   | ActionFailure;
 
+type OrderAudit = Omit<
+  typeof brokerOrders.$inferInsert,
+  'accountKey' | 'profileId' | 'userId' | 'broker' | 'status' | 'orderStatus' | 'errorMessage' | 'responseJson'
+>;
+
 function revalidateOrders() {
   revalidatePath('/investments/orders');
   revalidatePath('/investments', 'layout');
@@ -99,11 +105,7 @@ async function requireDhanOwner(accountKey?: string): Promise<{
     );
   }
   if (!accountKey) {
-    return {
-      userId: session.user.id,
-      profileId: session.activeProfile.id,
-      account: null,
-    };
+    return { userId: session.user.id, profileId: session.activeProfile.id, account: null };
   }
   const account = getDhanAccounts().find(
     (a) => a.key === accountKey && a.profileId === session.activeProfile.id,
@@ -122,15 +124,79 @@ function logBrokerOrder(row: typeof brokerOrders.$inferInsert) {
   }
 }
 
+async function runOrderAction<T extends { accountKey: string }>(
+  raw: unknown,
+  schema: z.ZodType<T>,
+  fallbackError: string,
+  execute: (
+    input: T,
+    account: DhanAccountConfig,
+  ) => Promise<{
+    audit: OrderAudit;
+    orderId: string;
+    orderIds?: string[];
+    orderStatus: string;
+    response: unknown;
+    message: string;
+  }>,
+  errorAudit: (input: T, account: DhanAccountConfig) => OrderAudit,
+): Promise<DhanOrderActionResult> {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const input = parsed.data;
+
+  let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
+  try {
+    ctx = await requireDhanOwner(input.accountKey);
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : 'Unauthorized.');
+  }
+  const account = ctx.account!;
+  const base = { accountKey: account.key, profileId: ctx.profileId, userId: ctx.userId, broker: 'dhan' };
+
+  try {
+    const out = await execute(input, account);
+    logBrokerOrder({
+      ...base,
+      ...out.audit,
+      responseJson: JSON.stringify(out.response),
+      status: 'success',
+      orderStatus: out.orderStatus,
+      errorMessage: null,
+    });
+    revalidateOrders();
+    return {
+      ok: true,
+      orderId: out.orderId,
+      ...(out.orderIds ? { orderIds: out.orderIds } : {}),
+      orderStatus: out.orderStatus,
+      message: out.message,
+    };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : fallbackError;
+    logBrokerOrder({
+      ...base,
+      ...errorAudit(input, account),
+      responseJson: null,
+      status: 'error',
+      orderStatus: null,
+      errorMessage: msg,
+    });
+    revalidateOrders();
+    return failed(msg);
+  }
+}
+
 export async function listDhanOrderAccounts(): Promise<
   { ok: true; accounts: DhanAccountSummary[] } | ActionFailure
 > {
   try {
     const { activeProfile } = await requireProfileAccess({ write: false });
-    const accounts = getDhanAccountSummaries().filter((a) => a.profileId === activeProfile.id);
-    return { ok: true, accounts };
+    return {
+      ok: true,
+      accounts: getDhanAccountSummaries().filter((a) => a.profileId === activeProfile.id),
+    };
   } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
     return failed(error instanceof Error ? error.message : 'Invalid Dhan configuration.');
   }
 }
@@ -165,9 +231,7 @@ export async function getDhanTradingSnapshot(input: {
     const activity = db
       .select()
       .from(brokerOrders)
-      .where(
-        and(eq(brokerOrders.profileId, profileId), eq(brokerOrders.accountKey, account.key)),
-      )
+      .where(and(eq(brokerOrders.profileId, profileId), eq(brokerOrders.accountKey, account.key)))
       .orderBy(desc(brokerOrders.id))
       .limit(50)
       .all();
@@ -187,7 +251,6 @@ export async function getDhanTradingSnapshot(input: {
       },
     };
   } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
     return failed(error instanceof Error ? error.message : 'Could not load Dhan orders.');
   }
 }
@@ -206,7 +269,6 @@ export async function searchDhanInstrumentsAction(input: {
     });
     return { ok: true, items };
   } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
     return failed(error instanceof Error ? error.message : 'Instrument search failed.');
   }
 }
@@ -241,42 +303,21 @@ export async function previewDhanMarginAction(input: {
     });
     return { ok: true, margin };
   } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
     return failed(error instanceof Error ? error.message : 'Could not calculate margin.');
   }
 }
 
-export async function placeRegularOrderAction(
-  raw: unknown,
-): Promise<DhanOrderActionResult> {
-  const parsed = placeRegularOrderSchema.safeParse(raw);
-  if (!parsed.success) return invalid(parsed.error);
-  const input = parsed.data;
-
-  let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-  try {
-    ctx = await requireDhanOwner(input.accountKey);
-  } catch (error) {
-    return failed(error instanceof Error ? error.message : 'Unauthorized.');
-  }
-  const account = ctx.account!;
-  const payload = buildRegularOrderPayload(account.clientId, input);
-
-  try {
-    if (input.kind === 'slice') {
-      const acks = await placeDhanSlicedOrder(account, payload);
-      const primary = acks[0];
-      const orderIds = acks.map((a) => a.orderId);
-      const statusText = primary?.orderStatus ?? 'TRANSIT';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
-        orderKind: 'slice',
+export async function placeRegularOrderAction(raw: unknown): Promise<DhanOrderActionResult> {
+  return runOrderAction(
+    raw,
+    placeRegularOrderSchema,
+    'Order placement failed.',
+    async (input, account) => {
+      const payload = buildRegularOrderPayload(account.clientId, input);
+      const base: OrderAudit = {
+        orderKind: input.kind,
         action: 'place',
         correlationId: payload.correlationId,
-        dhanOrderId: orderIds.join(','),
         securityId: input.securityId,
         symbol: input.symbol,
         exchangeSegment: input.exchangeSegment,
@@ -287,501 +328,276 @@ export async function placeRegularOrderAction(
         price: String(payload.price),
         triggerPrice: String(payload.triggerPrice),
         requestJson: JSON.stringify(payload),
-        responseJson: JSON.stringify(acks),
-        status: 'success',
-        orderStatus: statusText,
-        errorMessage: null,
-      });
-      revalidateOrders();
-      return {
-        ok: true,
-        orderId: primary?.orderId ?? '',
-        orderIds,
-        orderStatus: statusText,
-        message: `Sliced order placed (${acks.length} slice${acks.length === 1 ? '' : 's'}).`,
       };
-    }
-
-    const ack = await placeDhanOrder(account, payload);
-    const statusText = ack.orderStatus ?? 'TRANSIT';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: 'regular',
-      action: 'place',
-      correlationId: payload.correlationId,
-      dhanOrderId: ack.orderId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.triggerPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: JSON.stringify(ack),
-      status: 'success',
-      orderStatus: statusText,
-      errorMessage: null,
-    });
-    revalidateOrders();
-    return {
-      ok: true,
-      orderId: ack.orderId,
-      orderStatus: statusText,
-      message: `${input.transactionType} ${input.quantity} ${input.symbol} placed (${statusText}).`,
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Order placement failed.';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: input.kind,
-      action: 'place',
-      correlationId: payload.correlationId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.triggerPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: null,
-      status: 'error',
-      orderStatus: null,
-      errorMessage: msg,
-    });
-    revalidateOrders();
-    return failed(msg);
-  }
+      if (input.kind === 'slice') {
+        const acks = await placeDhanSlicedOrder(account, payload);
+        const orderIds = acks.map((a) => a.orderId);
+        return {
+          audit: { ...base, dhanOrderId: orderIds.join(',') },
+          orderId: acks[0]?.orderId ?? '',
+          orderIds,
+          orderStatus: acks[0]?.orderStatus ?? 'TRANSIT',
+          response: acks,
+          message: `Sliced order placed (${acks.length} slice${acks.length === 1 ? '' : 's'}).`,
+        };
+      }
+      const ack = await placeDhanOrder(account, payload);
+      const orderStatus = ack.orderStatus ?? 'TRANSIT';
+      return {
+        audit: { ...base, dhanOrderId: ack.orderId },
+        orderId: ack.orderId,
+        orderStatus,
+        response: ack,
+        message: `${input.transactionType} ${input.quantity} ${input.symbol} placed (${orderStatus}).`,
+      };
+    },
+    (input, account) => {
+      const payload = buildRegularOrderPayload(account.clientId, input);
+      return {
+        orderKind: input.kind,
+        action: 'place',
+        correlationId: payload.correlationId,
+        securityId: input.securityId,
+        symbol: input.symbol,
+        exchangeSegment: input.exchangeSegment,
+        transactionType: input.transactionType,
+        productType: input.productType,
+        orderType: input.orderType,
+        quantity: input.quantity,
+        price: String(payload.price),
+        triggerPrice: String(payload.triggerPrice),
+        requestJson: JSON.stringify(payload),
+      };
+    },
+  );
 }
 
-export async function placeForeverOrderAction(
-  raw: unknown,
-): Promise<DhanOrderActionResult> {
-  const parsed = placeForeverOrderSchema.safeParse(raw);
-  if (!parsed.success) return invalid(parsed.error);
-  const input = parsed.data;
-
-  let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-  try {
-    ctx = await requireDhanOwner(input.accountKey);
-  } catch (error) {
-    return failed(error instanceof Error ? error.message : 'Unauthorized.');
-  }
-  const account = ctx.account!;
-  const payload = buildForeverOrderPayload(account.clientId, input);
-
-  try {
-    const ack = await placeDhanForeverOrder(account, payload);
-    const statusText = ack.orderStatus ?? 'PENDING';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: 'forever',
-      action: 'place',
-      correlationId: payload.correlationId,
-      dhanOrderId: ack.orderId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      orderFlag: input.orderFlag,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.triggerPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: JSON.stringify(ack),
-      status: 'success',
-      orderStatus: statusText,
-      errorMessage: null,
-    });
-    revalidateOrders();
-    return {
-      ok: true,
-      orderId: ack.orderId,
-      orderStatus: statusText,
-      message: `Forever (${input.orderFlag}) order placed for ${input.symbol} (${statusText}).`,
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Forever order placement failed.';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: 'forever',
-      action: 'place',
-      correlationId: payload.correlationId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      orderFlag: input.orderFlag,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.triggerPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: null,
-      status: 'error',
-      orderStatus: null,
-      errorMessage: msg,
-    });
-    revalidateOrders();
-    return failed(msg);
-  }
+export async function placeForeverOrderAction(raw: unknown): Promise<DhanOrderActionResult> {
+  const baseAudit = (
+    input: z.infer<typeof placeForeverOrderSchema>,
+    payload: ReturnType<typeof buildForeverOrderPayload>,
+  ): OrderAudit => ({
+    orderKind: 'forever',
+    action: 'place',
+    correlationId: payload.correlationId,
+    securityId: input.securityId,
+    symbol: input.symbol,
+    exchangeSegment: input.exchangeSegment,
+    transactionType: input.transactionType,
+    productType: input.productType,
+    orderType: input.orderType,
+    orderFlag: input.orderFlag,
+    quantity: input.quantity,
+    price: String(payload.price),
+    triggerPrice: String(payload.triggerPrice),
+    requestJson: JSON.stringify(payload),
+  });
+  return runOrderAction(
+    raw,
+    placeForeverOrderSchema,
+    'Forever order placement failed.',
+    async (input, account) => {
+      const payload = buildForeverOrderPayload(account.clientId, input);
+      const ack = await placeDhanForeverOrder(account, payload);
+      const orderStatus = ack.orderStatus ?? 'PENDING';
+      return {
+        audit: { ...baseAudit(input, payload), dhanOrderId: ack.orderId },
+        orderId: ack.orderId,
+        orderStatus,
+        response: ack,
+        message: `Forever (${input.orderFlag}) order placed for ${input.symbol} (${orderStatus}).`,
+      };
+    },
+    (input, account) => baseAudit(input, buildForeverOrderPayload(account.clientId, input)),
+  );
 }
 
-export async function placeSuperOrderAction(
-  raw: unknown,
-): Promise<DhanOrderActionResult> {
-  const parsed = placeSuperOrderSchema.safeParse(raw);
-  if (!parsed.success) return invalid(parsed.error);
-  const input = parsed.data;
-
-  let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-  try {
-    ctx = await requireDhanOwner(input.accountKey);
-  } catch (error) {
-    return failed(error instanceof Error ? error.message : 'Unauthorized.');
-  }
-  const account = ctx.account!;
-  const payload = buildSuperOrderPayload(account.clientId, input);
-
-  try {
-    const ack = await placeDhanSuperOrder(account, payload);
-    const statusText = ack.orderStatus ?? 'TRANSIT';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: 'super',
-      action: 'place',
-      correlationId: payload.correlationId,
-      dhanOrderId: ack.orderId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.stopLossPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: JSON.stringify(ack),
-      status: 'success',
-      orderStatus: statusText,
-      errorMessage: null,
-    });
-    revalidateOrders();
-    return {
-      ok: true,
-      orderId: ack.orderId,
-      orderStatus: statusText,
-      message: `Super order placed for ${input.symbol} (${statusText}).`,
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Super order placement failed.';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: 'super',
-      action: 'place',
-      correlationId: payload.correlationId,
-      securityId: input.securityId,
-      symbol: input.symbol,
-      exchangeSegment: input.exchangeSegment,
-      transactionType: input.transactionType,
-      productType: input.productType,
-      orderType: input.orderType,
-      quantity: input.quantity,
-      price: String(payload.price),
-      triggerPrice: String(payload.stopLossPrice),
-      requestJson: JSON.stringify(payload),
-      responseJson: null,
-      status: 'error',
-      orderStatus: null,
-      errorMessage: msg,
-    });
-    revalidateOrders();
-    return failed(msg);
-  }
+export async function placeSuperOrderAction(raw: unknown): Promise<DhanOrderActionResult> {
+  const baseAudit = (
+    input: z.infer<typeof placeSuperOrderSchema>,
+    payload: ReturnType<typeof buildSuperOrderPayload>,
+  ): OrderAudit => ({
+    orderKind: 'super',
+    action: 'place',
+    correlationId: payload.correlationId,
+    securityId: input.securityId,
+    symbol: input.symbol,
+    exchangeSegment: input.exchangeSegment,
+    transactionType: input.transactionType,
+    productType: input.productType,
+    orderType: input.orderType,
+    quantity: input.quantity,
+    price: String(payload.price),
+    triggerPrice: String(payload.stopLossPrice),
+    requestJson: JSON.stringify(payload),
+  });
+  return runOrderAction(
+    raw,
+    placeSuperOrderSchema,
+    'Super order placement failed.',
+    async (input, account) => {
+      const payload = buildSuperOrderPayload(account.clientId, input);
+      const ack = await placeDhanSuperOrder(account, payload);
+      const orderStatus = ack.orderStatus ?? 'TRANSIT';
+      return {
+        audit: { ...baseAudit(input, payload), dhanOrderId: ack.orderId },
+        orderId: ack.orderId,
+        orderStatus,
+        response: ack,
+        message: `Super order placed for ${input.symbol} (${orderStatus}).`,
+      };
+    },
+    (input, account) => baseAudit(input, buildSuperOrderPayload(account.clientId, input)),
+  );
 }
 
-export async function modifyDhanOrderAction(
-  raw: unknown,
-): Promise<DhanOrderActionResult> {
+export async function modifyDhanOrderAction(raw: unknown): Promise<DhanOrderActionResult> {
   const kind = (raw as { kind?: unknown } | null)?.kind;
   if (kind === 'regular') {
-    const parsed = modifyRegularOrderSchema.safeParse(raw);
-    if (!parsed.success) return invalid(parsed.error);
-    const input = parsed.data;
-    let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-    try {
-      ctx = await requireDhanOwner(input.accountKey);
-    } catch (error) {
-      return failed(error instanceof Error ? error.message : 'Unauthorized.');
-    }
-    const account = ctx.account!;
-    const payload = buildModifyRegularPayload(account.clientId, input);
-    try {
-      const ack = await modifyDhanOrder(account, input.orderId, payload);
-      const statusText = ack.orderStatus ?? 'MODIFIED';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
-        orderKind: 'regular',
-        action: 'modify',
-        dhanOrderId: ack.orderId,
-        symbol: input.symbol ?? null,
-        orderType: input.orderType,
-        legName: input.legName ?? null,
-        quantity: input.quantity,
-        price: String(payload.price),
-        triggerPrice: String(payload.triggerPrice),
-        requestJson: JSON.stringify(payload),
-        responseJson: JSON.stringify(ack),
-        status: 'success',
-        orderStatus: statusText,
-        errorMessage: null,
-      });
-      revalidateOrders();
-      return { ok: true, orderId: ack.orderId, orderStatus: statusText, message: 'Order modified.' };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Order modification failed.';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
+    return runOrderAction(
+      raw,
+      modifyRegularOrderSchema,
+      'Order modification failed.',
+      async (input, account) => {
+        const payload = buildModifyRegularPayload(account.clientId, input);
+        const ack = await modifyDhanOrder(account, input.orderId, payload);
+        return {
+          audit: {
+            orderKind: 'regular',
+            action: 'modify',
+            dhanOrderId: ack.orderId,
+            symbol: input.symbol ?? null,
+            orderType: input.orderType,
+            legName: input.legName ?? null,
+            quantity: input.quantity,
+            price: String(payload.price),
+            triggerPrice: String(payload.triggerPrice),
+            requestJson: JSON.stringify(payload),
+          },
+          orderId: ack.orderId,
+          orderStatus: ack.orderStatus ?? 'MODIFIED',
+          response: ack,
+          message: 'Order modified.',
+        };
+      },
+      (input, account) => ({
         orderKind: 'regular',
         action: 'modify',
         dhanOrderId: input.orderId,
         symbol: input.symbol ?? null,
-        requestJson: JSON.stringify(payload),
-        status: 'error',
-        errorMessage: msg,
-      });
-      revalidateOrders();
-      return failed(msg);
-    }
+        requestJson: JSON.stringify(buildModifyRegularPayload(account.clientId, input)),
+      }),
+    );
   }
-
   if (kind === 'forever') {
-    const parsed = modifyForeverOrderSchema.safeParse(raw);
-    if (!parsed.success) return invalid(parsed.error);
-    const input = parsed.data;
-    let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-    try {
-      ctx = await requireDhanOwner(input.accountKey);
-    } catch (error) {
-      return failed(error instanceof Error ? error.message : 'Unauthorized.');
-    }
-    const account = ctx.account!;
-    const payload = buildModifyForeverPayload(account.clientId, input);
-    try {
-      const ack = await modifyDhanForeverOrder(account, input.orderId, payload);
-      const statusText = ack.orderStatus ?? 'MODIFIED';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
-        orderKind: 'forever',
-        action: 'modify',
-        dhanOrderId: ack.orderId,
-        symbol: input.symbol ?? null,
-        orderFlag: input.orderFlag,
-        orderType: input.orderType,
-        legName: input.legName,
-        quantity: input.quantity,
-        price: String(payload.price),
-        triggerPrice: String(payload.triggerPrice),
-        requestJson: JSON.stringify(payload),
-        responseJson: JSON.stringify(ack),
-        status: 'success',
-        orderStatus: statusText,
-        errorMessage: null,
-      });
-      revalidateOrders();
-      return {
-        ok: true,
-        orderId: ack.orderId,
-        orderStatus: statusText,
-        message: 'Forever order modified.',
-      };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Forever order modification failed.';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
+    return runOrderAction(
+      raw,
+      modifyForeverOrderSchema,
+      'Forever order modification failed.',
+      async (input, account) => {
+        const payload = buildModifyForeverPayload(account.clientId, input);
+        const ack = await modifyDhanForeverOrder(account, input.orderId, payload);
+        return {
+          audit: {
+            orderKind: 'forever',
+            action: 'modify',
+            dhanOrderId: ack.orderId,
+            symbol: input.symbol ?? null,
+            orderFlag: input.orderFlag,
+            orderType: input.orderType,
+            legName: input.legName,
+            quantity: input.quantity,
+            price: String(payload.price),
+            triggerPrice: String(payload.triggerPrice),
+            requestJson: JSON.stringify(payload),
+          },
+          orderId: ack.orderId,
+          orderStatus: ack.orderStatus ?? 'MODIFIED',
+          response: ack,
+          message: 'Forever order modified.',
+        };
+      },
+      (input, account) => ({
         orderKind: 'forever',
         action: 'modify',
         dhanOrderId: input.orderId,
         symbol: input.symbol ?? null,
         orderFlag: input.orderFlag,
         legName: input.legName,
-        requestJson: JSON.stringify(payload),
-        status: 'error',
-        errorMessage: msg,
-      });
-      revalidateOrders();
-      return failed(msg);
-    }
+        requestJson: JSON.stringify(buildModifyForeverPayload(account.clientId, input)),
+      }),
+    );
   }
-
   if (kind === 'super') {
-    const parsed = modifySuperOrderSchema.safeParse(raw);
-    if (!parsed.success) return invalid(parsed.error);
-    const input = parsed.data;
-    let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-    try {
-      ctx = await requireDhanOwner(input.accountKey);
-    } catch (error) {
-      return failed(error instanceof Error ? error.message : 'Unauthorized.');
-    }
-    const account = ctx.account!;
-    const payload = buildModifySuperPayload(account.clientId, input);
-    try {
-      const ack = await modifyDhanSuperOrder(account, input.orderId, payload);
-      const statusText = ack.orderStatus ?? 'MODIFIED';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
-        orderKind: 'super',
-        action: 'modify',
-        dhanOrderId: ack.orderId,
-        symbol: input.symbol ?? null,
-        legName: input.legName,
-        quantity: input.quantity ?? null,
-        price: input.price !== undefined ? String(input.price) : null,
-        requestJson: JSON.stringify(payload),
-        responseJson: JSON.stringify(ack),
-        status: 'success',
-        orderStatus: statusText,
-        errorMessage: null,
-      });
-      revalidateOrders();
-      return {
-        ok: true,
-        orderId: ack.orderId,
-        orderStatus: statusText,
-        message: 'Super order modified.',
-      };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Super order modification failed.';
-      logBrokerOrder({
-        accountKey: account.key,
-        profileId: ctx.profileId,
-        userId: ctx.userId,
-        broker: 'dhan',
+    return runOrderAction(
+      raw,
+      modifySuperOrderSchema,
+      'Super order modification failed.',
+      async (input, account) => {
+        const payload = buildModifySuperPayload(account.clientId, input);
+        const ack = await modifyDhanSuperOrder(account, input.orderId, payload);
+        return {
+          audit: {
+            orderKind: 'super',
+            action: 'modify',
+            dhanOrderId: ack.orderId,
+            symbol: input.symbol ?? null,
+            legName: input.legName,
+            quantity: input.quantity ?? null,
+            price: input.price !== undefined ? String(input.price) : null,
+            requestJson: JSON.stringify(payload),
+          },
+          orderId: ack.orderId,
+          orderStatus: ack.orderStatus ?? 'MODIFIED',
+          response: ack,
+          message: 'Super order modified.',
+        };
+      },
+      (input, account) => ({
         orderKind: 'super',
         action: 'modify',
         dhanOrderId: input.orderId,
         symbol: input.symbol ?? null,
         legName: input.legName,
-        requestJson: JSON.stringify(payload),
-        status: 'error',
-        errorMessage: msg,
-      });
-      revalidateOrders();
-      return failed(msg);
-    }
+        requestJson: JSON.stringify(buildModifySuperPayload(account.clientId, input)),
+      }),
+    );
   }
-
   return failed('Unknown order type.');
 }
 
-export async function cancelDhanOrderAction(
-  raw: unknown,
-): Promise<DhanOrderActionResult> {
-  const parsed = cancelOrderSchema.safeParse(raw);
-  if (!parsed.success) return invalid(parsed.error);
-  const input = parsed.data;
-
-  let ctx: Awaited<ReturnType<typeof requireDhanOwner>>;
-  try {
-    ctx = await requireDhanOwner(input.accountKey);
-  } catch (error) {
-    return failed(error instanceof Error ? error.message : 'Unauthorized.');
-  }
-  const account = ctx.account!;
-
-  try {
-    const ack =
-      input.kind === 'regular'
-        ? await cancelDhanOrder(account, input.orderId)
-        : input.kind === 'forever'
-          ? await cancelDhanForeverOrder(account, input.orderId)
-          : await cancelDhanSuperOrderLeg(
-              account,
-              input.orderId,
-              input.legName ?? 'ENTRY_LEG',
-            );
-    const statusText = ack.orderStatus ?? 'CANCELLED';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
-      orderKind: input.kind,
-      action: 'cancel',
-      dhanOrderId: ack.orderId,
-      symbol: input.symbol ?? null,
-      legName: input.legName ?? null,
-      responseJson: JSON.stringify(ack),
-      status: 'success',
-      orderStatus: statusText,
-      errorMessage: null,
-    });
-    revalidateOrders();
-    return {
-      ok: true,
-      orderId: ack.orderId,
-      orderStatus: statusText,
-      message: 'Order cancelled.',
-    };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Order cancellation failed.';
-    logBrokerOrder({
-      accountKey: account.key,
-      profileId: ctx.profileId,
-      userId: ctx.userId,
-      broker: 'dhan',
+export async function cancelDhanOrderAction(raw: unknown): Promise<DhanOrderActionResult> {
+  return runOrderAction(
+    raw,
+    cancelOrderSchema,
+    'Order cancellation failed.',
+    async (input, account) => {
+      const ack =
+        input.kind === 'regular'
+          ? await cancelDhanOrder(account, input.orderId)
+          : input.kind === 'forever'
+            ? await cancelDhanForeverOrder(account, input.orderId)
+            : await cancelDhanSuperOrderLeg(account, input.orderId, input.legName ?? 'ENTRY_LEG');
+      return {
+        audit: {
+          orderKind: input.kind,
+          action: 'cancel',
+          dhanOrderId: ack.orderId,
+          symbol: input.symbol ?? null,
+          legName: input.legName ?? null,
+        },
+        orderId: ack.orderId,
+        orderStatus: ack.orderStatus ?? 'CANCELLED',
+        response: ack,
+        message: 'Order cancelled.',
+      };
+    },
+    (input) => ({
       orderKind: input.kind,
       action: 'cancel',
       dhanOrderId: input.orderId,
       symbol: input.symbol ?? null,
       legName: input.legName ?? null,
-      status: 'error',
-      errorMessage: msg,
-    });
-    revalidateOrders();
-    return failed(msg);
-  }
+    }),
+  );
 }
