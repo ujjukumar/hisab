@@ -19,7 +19,7 @@ export type PriceResult = { ok: true; updated: number } | ActionFailure;
 function revalidate() {
   revalidatePath('/investments', 'layout');
   revalidatePath('/money', 'layout');
-  revalidatePath('/settings');
+  revalidatePath('/settings', 'layout');
   revalidatePath('/');
 }
 

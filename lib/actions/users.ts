@@ -136,7 +136,7 @@ export async function createUserAction(
       return { ok: true, id: created.id };
     });
 
-    if (result.ok) revalidatePath('/settings');
+    if (result.ok) revalidatePath('/settings', 'layout');
     return result;
   });
 }
@@ -282,7 +282,7 @@ export async function adminResetUserPasswordAction(
     const updated = updateUserPassword(db, userId, passwordHash);
     if (!updated) return failed('That user no longer exists.');
 
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     return { ok: true, id: userId };
   });
 }
@@ -299,7 +299,7 @@ export async function adminRevokeUserSessionsAction(userId: number): Promise<Act
     if (!target) return failed('That user no longer exists.');
 
     deleteUserSessions(db, parsed.data);
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     return { ok: true, id: parsed.data };
   });
 }

@@ -303,7 +303,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 </ol>
                 <p className="footnote">
                   Moving from another computer?{' '}
-                  <Link className="linkish" href="/settings">
+                  <Link className="linkish" href="/settings/data">
                     Restore a backup in Settings
                   </Link>
                   .

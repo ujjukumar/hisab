@@ -257,7 +257,7 @@ export function TopBar({
                   {user.role === 'admin' && (
                     <Link
                       className={styles.popLink}
-                      href="/settings#profiles"
+                      href="/settings/household"
                       onClick={closePopover}
                     >
                       Manage profiles &amp; family
@@ -279,7 +279,7 @@ export function TopBar({
                   <div className={styles.popActions}>
                     <Link
                       className={styles.popLink}
-                      href="/settings#account-security"
+                      href="/settings/account"
                       onClick={closePopover}
                     >
                       Account &amp; security

@@ -69,7 +69,7 @@ export function HoldingsTables({
               <p>
                 Or{' '}
                 <Link className="linkish" href="/investments/import">
-                  import your Value Research transaction history
+                  sync trades from Dhan
                 </Link>
                 .
               </p>

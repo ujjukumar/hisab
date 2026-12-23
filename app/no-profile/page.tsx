@@ -26,7 +26,7 @@ export default async function NoProfilePage() {
         transactions, or investments.
       </p>
       <div className={styles.actions}>
-        <ButtonLink variant="secondary" href="/settings#account-security">
+        <ButtonLink variant="secondary" href="/settings/account">
           Account &amp; security
         </ButtonLink>
         <form action={logoutAction}>

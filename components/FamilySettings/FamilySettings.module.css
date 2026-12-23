@@ -106,32 +106,21 @@
   list-style-position: inside;
 }
 
-.subSection {
-  margin-top: var(--space-lg);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--line);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-  gap: var(--space-md) var(--space-xl);
-  align-items: start;
-}
-
 .subTitle {
   margin: 0 0 var(--space-2xs);
   font: 600 var(--text-md) / 1.3 var(--sans);
   color: var(--heading);
 }
 
-.subText {
-  margin: 0;
-  max-width: 58ch;
-  color: var(--text-2);
-}
-
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+}
+
+.ownerForm {
+  margin-top: var(--space-md);
+  max-width: 420px;
 }
 
 .form > button {
@@ -235,10 +224,4 @@
 .drawerFoot {
   display: flex;
   gap: var(--space-xs);
-}
-
-@media (max-width: 720px) {
-  .subSection {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useTransition, type ReactNode } from 'react';
+import { useId, useState, useTransition, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/Button/Button';
+import { Drawer } from '@/components/Drawer/Drawer';
 import { FieldError, SelectField, TextField } from '@/components/Field/Field';
 import { useActionForm } from '@/components/Field/useActionForm';
 import { useToast } from '@/components/Toast/Toast';
@@ -40,46 +42,157 @@ export function SettingRow({
   );
 }
 
-export function RestoreForm() {
-  const f = useActionForm(restoreBackup, 'Backup restored');
+export function RestoreDrawer() {
+  const router = useRouter();
+  const noteId = useId();
+  const formId = useId();
+  const [open, setOpen] = useState(false);
+  const f = useActionForm(restoreBackup, 'Backup restored', {
+    reset: true,
+    onSuccess: () => {
+      setOpen(false);
+      router.refresh();
+    },
+  });
+  const fileDesc = f.errors.file ? `e-file ${noteId}` : noteId;
+
   return (
-    <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
-      <TextField
-        label="Backup file (.db)"
-        name="file"
-        type="file"
-        accept=".db,application/vnd.sqlite3,application/x-sqlite3"
-        {...f.describe('file')}
-      />
-      {f.error('file')}
-      {f.summary}
-      <Button type="submit" variant="secondary" disabled={f.pending}>
-        {f.pending ? 'Restoring…' : 'Restore backup'}
+    <>
+      <Button
+        variant="secondary"
+        className={styles.cautionBtn}
+        onClick={() => {
+          f.clearErrors();
+          setOpen(true);
+        }}
+      >
+        Restore backup
       </Button>
-    </form>
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Restore from backup"
+        footer={
+          <div className={styles.drawerFoot}>
+            <Button variant="secondary" data-autofocus="" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              variant="secondary"
+              className={styles.dangerBtn}
+              disabled={f.pending}
+            >
+              {f.pending ? 'Restoring…' : 'Restore backup'}
+            </Button>
+          </div>
+        }
+      >
+        {open && (
+          <form id={formId} className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+            <p id={noteId} className={styles.warnBox}>
+              This replaces all current data across every profile with the selected backup file.
+              The file is validated first, and your current database is saved to the backups folder
+              before anything changes.
+            </p>
+            <TextField
+              label="Backup file (.db)"
+              name="file"
+              type="file"
+              accept=".db,application/vnd.sqlite3,application/x-sqlite3"
+              {...f.describe('file')}
+              aria-describedby={fileDesc}
+            />
+            {f.error('file')}
+            {f.summary}
+          </form>
+        )}
+      </Drawer>
+    </>
   );
 }
 
-export function StartFreshForm({ sample }: { sample: boolean }) {
+export function StartFreshDrawer({ sample }: { sample: boolean }) {
+  const router = useRouter();
+  const noteId = useId();
+  const formId = useId();
+  const [open, setOpen] = useState(false);
   const f = useActionForm(
     (data) => startFresh({ confirm: String(data.get('confirm') ?? '') }),
     sample ? 'Sample data removed' : 'All data deleted',
+    {
+      reset: true,
+      onSuccess: () => {
+        setOpen(false);
+        router.refresh();
+      },
+    },
   );
+  const confirmDesc = f.errors.confirm ? `e-confirm ${noteId}` : noteId;
+  const triggerLabel = sample ? 'Remove sample data' : 'Delete all data';
+
   return (
-    <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
-      <TextField
-        label="Type DELETE to confirm"
-        name="confirm"
-        autoComplete="off"
-        spellCheck={false}
-        {...f.describe('confirm')}
-      />
-      {f.error('confirm')}
-      {f.summary}
-      <Button type="submit" variant="secondary" disabled={f.pending}>
-        {sample ? 'Remove sample data and start fresh' : 'Delete all data and start fresh'}
+    <>
+      <Button
+        variant="secondary"
+        className={styles.dangerBtn}
+        onClick={() => {
+          f.clearErrors();
+          setOpen(true);
+        }}
+      >
+        {triggerLabel}
       </Button>
-    </form>
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title={sample ? 'Remove sample data?' : 'Delete all data?'}
+        footer={
+          <div className={styles.drawerFoot}>
+            <Button variant="secondary" data-autofocus="" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              variant="secondary"
+              className={styles.dangerBtn}
+              disabled={f.pending}
+            >
+              {f.pending
+                ? 'Deleting…'
+                : sample
+                  ? 'Remove sample data'
+                  : 'Delete all data'}
+            </Button>
+          </div>
+        }
+      >
+        {open && (
+          <form id={formId} className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+            <p id={noteId} className={styles.warnBox}>
+              {sample
+                ? 'Deletes the invented sample accounts, transactions, budgets and investments, and restores the default categories.'
+                : 'Deletes every account, transaction, budget and investment across all profiles, and restores the default categories.'}{' '}
+              Logins and profiles stay intact, and a backup is saved first.
+            </p>
+            <TextField
+              label="Type DELETE to confirm"
+              name="confirm"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              {...f.describe('confirm')}
+              aria-describedby={confirmDesc}
+            />
+            {f.error('confirm')}
+            {f.summary}
+          </form>
+        )}
+      </Drawer>
+    </>
   );
 }
 
@@ -171,39 +284,72 @@ export function BenchmarkToggles({ indices, chosen, full }: {
   </div>;
 }
 
-export function ChangePasswordForm() {
-  const f = useActionForm(changeOwnPasswordAction, 'Password updated');
+export function ChangePasswordDrawer() {
+  const formId = useId();
+  const [open, setOpen] = useState(false);
+  const f = useActionForm(changeOwnPasswordAction, 'Password updated', {
+    reset: true,
+    onSuccess: () => setOpen(false),
+  });
+
   return (
-    <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
-      <TextField
-        label="Current password"
-        name="currentPassword"
-        type="password"
-        autoComplete="current-password"
-        {...f.describe('currentPassword')}
-      />
-      {f.error('currentPassword')}
-      <TextField
-        label="New password"
-        name="newPassword"
-        type="password"
-        autoComplete="new-password"
-        {...f.describe('newPassword')}
-      />
-      {f.error('newPassword')}
-      <TextField
-        label="Confirm new password"
-        name="confirmPassword"
-        type="password"
-        autoComplete="new-password"
-        {...f.describe('confirmPassword')}
-      />
-      {f.error('confirmPassword')}
-      {f.summary}
-      <Button type="submit" disabled={f.pending}>
-        {f.pending ? 'Updating…' : 'Update password'}
+    <>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          f.clearErrors();
+          setOpen(true);
+        }}
+      >
+        Change password
       </Button>
-    </form>
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Change password"
+        footer={
+          <div className={styles.drawerFoot}>
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={f.pending}>
+              {f.pending ? 'Updating…' : 'Update password'}
+            </Button>
+          </div>
+        }
+      >
+        {open && (
+          <form id={formId} className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+            <TextField
+              label="Current password"
+              name="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              data-autofocus=""
+              {...f.describe('currentPassword')}
+            />
+            {f.error('currentPassword')}
+            <TextField
+              label="New password"
+              name="newPassword"
+              type="password"
+              autoComplete="new-password"
+              {...f.describe('newPassword')}
+            />
+            {f.error('newPassword')}
+            <TextField
+              label="Confirm new password"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              {...f.describe('confirmPassword')}
+            />
+            {f.error('confirmPassword')}
+            {f.summary}
+          </form>
+        )}
+      </Drawer>
+    </>
   );
 }
 

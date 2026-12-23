@@ -105,7 +105,7 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
         key: 'prices',
         text: 'Prices have never been updated',
         action: 'Update prices',
-        href: '/settings',
+        href: '/settings/market-data',
         tone: '',
       });
     } else if (!prices.ok) {
@@ -113,7 +113,7 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
         key: 'prices',
         text: `The price update on ${formatDate(prices.lastOn)} did not finish`,
         action: 'Try again',
-        href: '/settings',
+        href: '/settings/market-data',
         tone: '',
       });
     } else if (daysBetween(prices.lastOn, input.today) > STALE_PRICE_DAYS) {
@@ -121,7 +121,7 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
         key: 'prices',
         text: `Prices were last updated on ${formatDate(prices.lastOn)}`,
         action: 'Update prices',
-        href: '/settings',
+        href: '/settings/market-data',
         tone: '',
       });
     }

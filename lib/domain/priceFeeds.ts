@@ -1,10 +1,19 @@
 import { Decimal } from 'decimal.js';
 import type { Asset } from '@/lib/db/schema';
-import { addDays, dayOfWeek, isValidDate, type IsoDate } from './dates';
+import { addDays, dayOfWeek, isValidDate, makeDate, SHORT_MONTHS, type IsoDate } from './dates';
 import { createFxLookup } from './fx';
 import { byDateThenId, createHoldingState, stepHolding } from './holdings';
 import { groupByAsset, type PortfolioData } from './portfolio';
-import { parseVrDate } from './valueResearch';
+
+/** Parses dates like `07-Apr-25` or `07-Apr-2025` from AMFI and bhavcopy files. */
+function parseDmyDate(raw: string): IsoDate | null {
+  const [, day = '', mon = '', yy = ''] =
+    /^(\d{1,2})-([A-Za-z]{3})-(\d{2}|\d{4})$/.exec(raw.trim()) ?? [];
+  const month = SHORT_MONTHS.findIndex((s) => s.toLowerCase() === mon.toLowerCase()) + 1;
+  const year = yy.length === 2 ? 2000 + Number(yy) : Number(yy);
+  const date = makeDate(year, month, Number(day));
+  return month > 0 && isValidDate(date) ? date : null;
+}
 
 /** Reads AMFI NAVs and NSE/BSE bhavcopy into prices by ISIN (PLAN section 11, phase 8). */
 
@@ -40,7 +49,7 @@ export function parseAmfiNav(text: string): PriceMap {
       continue;
     }
     const p = price(cells[cols.nav]);
-    const date = parseVrDate(cells[cols.date]);
+    const date = parseDmyDate(cells[cols.date] ?? '');
     if (!p || !date) continue;
     for (const i of cols.isins) {
       const isin = (cells[i] ?? '').toUpperCase();
@@ -135,7 +144,7 @@ export function parseBhavcopy(csv: string): PriceMap {
     const isin = (cells[isinAt] ?? '').toUpperCase();
     const p = price(cells[closeAt]);
     const raw = cells[dateAt] ?? '';
-    const date = isValidDate(raw) ? raw : parseVrDate(raw);
+    const date = isValidDate(raw) ? raw : parseDmyDate(raw);
     if (!ISIN_RE.test(isin) || !p || !date || eq.has(isin)) continue;
     const preferred = names.includes('SC_GROUP') || cells[sourceAt]?.toUpperCase() === 'BSE' ? 'A' : 'EQ';
     const isEq = cells[seriesAt]?.toUpperCase() === preferred;

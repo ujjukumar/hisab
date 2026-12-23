@@ -127,7 +127,7 @@ function revalidate() {
   revalidatePath('/investments', 'layout');
   revalidatePath('/money', 'layout');
   revalidatePath('/reports');
-  revalidatePath('/settings');
+  revalidatePath('/settings', 'layout');
   revalidatePath('/');
 }
 
@@ -350,7 +350,7 @@ function classifyAssetRows(
         out.push({
           row,
           status: 'skip_duplicate',
-          reason: 'Matches existing Value Research / manual trade',
+          reason: 'Matches existing manual trade',
           runningHeldAfter: runningHeld.toFixed(),
         });
         continue;
@@ -964,7 +964,7 @@ export async function syncDhanAccount(input: {
 
 /**
  * Remove all Dhan-synced investment transactions for the account's profile and reset its sync cursor.
- * Does not touch manual or Value Research-imported transactions.
+ * Does not touch manual transactions.
  */
 export async function clearDhanSyncedTrades(
   accountKey: string,

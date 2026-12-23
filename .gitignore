@@ -5,7 +5,7 @@ build/
 next-env.d.ts
 *.tsbuildinfo
 
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm

@@ -125,7 +125,7 @@ export function OwnerProfileCard({
 
   return (
     <Card id="profiles" title="Profile" sub="Update the active profile name and colour.">
-      <form className={styles.form} onSubmit={f.submit} noValidate aria-busy={f.pending}>
+      <form className={`${styles.form} ${styles.ownerForm}`} onSubmit={f.submit} noValidate aria-busy={f.pending}>
         <ProfileFormFields defaultName={profile.name} defaultColor={profile.avatarColor} form={f} />
         {f.summary}
         <Button type="submit" disabled={f.pending}>{f.pending ? 'Saving…' : 'Save profile'}</Button>
@@ -143,13 +143,17 @@ export function ProfilesAdminCard({
 }) {
   const toast = useToast();
   const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<AdminProfileRow | null>(null);
   const [confirmArchiveId, setConfirmArchiveId] = useState<number | null>(null);
   const [busy, startBusy] = useTransition();
 
   const createForm = useActionForm(createProfileAction, 'Profile created', {
     reset: true,
-    onSuccess: () => router.refresh(),
+    onSuccess: () => {
+      setAdding(false);
+      router.refresh();
+    },
   });
   const editForm = useActionForm(
     (data) => {
@@ -240,7 +244,24 @@ export function ProfilesAdminCard({
   };
 
   return (
-    <Card id="profiles" title="Profiles" sub="Each profile keeps its own accounts, categories, budgets, and investments.">
+    <Card
+      id="profiles"
+      title="Profiles"
+      sub="Each profile keeps its own accounts, categories, budgets, and investments."
+      action={
+        <Button
+          variant="secondary"
+          icon="plus"
+          disabled={busy}
+          onClick={() => {
+            createForm.clearErrors();
+            setAdding(true);
+          }}
+        >
+          Add profile
+        </Button>
+      }
+    >
       <div className={styles.list}>{activeProfiles.map((p) => renderProfileRow(p, false))}</div>
       {archivedProfiles.length > 0 && (
         <details className={styles.archivedDetails}>
@@ -249,25 +270,33 @@ export function ProfilesAdminCard({
         </details>
       )}
 
-      <div className={styles.subSection}>
-        <div>
-          <h3 className={styles.subTitle}>Add profile</h3>
-          <p className={styles.subText}>
-            Create a ledger for another family member. Default categories and preferences are set up automatically.
-          </p>
-        </div>
-        <form className={styles.form} onSubmit={createForm.submit} noValidate aria-busy={createForm.pending || busy}>
-          <ProfileFormFields defaultColor="c2" form={createForm} />
-          <label className={styles.checkRow}>
-            <input type="checkbox" name="switchToNew" defaultChecked />
-            Switch to this profile after creating
-          </label>
-          {createForm.summary}
-          <Button type="submit" disabled={createForm.pending || busy}>
-            {createForm.pending ? 'Creating…' : 'Create profile'}
-          </Button>
-        </form>
-      </div>
+      <Drawer
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add profile"
+        footer={
+          <div className={styles.drawerFoot}>
+            <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
+            <Button type="submit" form="create-profile-form" disabled={createForm.pending || busy}>
+              {createForm.pending ? 'Creating…' : 'Create profile'}
+            </Button>
+          </div>
+        }
+      >
+        {adding && (
+          <form id="create-profile-form" className={styles.form} onSubmit={createForm.submit} noValidate aria-busy={createForm.pending || busy}>
+            <p className={styles.itemMeta}>
+              Create a ledger for another family member. Default categories and preferences are set up automatically.
+            </p>
+            <ProfileFormFields defaultColor="c2" form={createForm} />
+            <label className={styles.checkRow}>
+              <input type="checkbox" name="switchToNew" defaultChecked />
+              Switch to this profile after creating
+            </label>
+            {createForm.summary}
+          </form>
+        )}
+      </Drawer>
 
       <Drawer
         open={editing !== null}
@@ -302,6 +331,7 @@ export function FamilyMembersAdminCard({
 }) {
   const toast = useToast();
   const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState<AdminUserRow | null>(null);
   const [manageRole, setManageRole] = useState<UserRole>('member');
   const [newRole, setNewRole] = useState<UserRole>('member');
@@ -312,7 +342,11 @@ export function FamilyMembersAdminCard({
 
   const createForm = useActionForm(createUserAction, 'Family login created', {
     reset: true,
-    onSuccess: () => { setNewRole('member'); router.refresh(); },
+    onSuccess: () => {
+      setNewRole('member');
+      setAdding(false);
+      router.refresh();
+    },
   });
   const editForm = useActionForm(
     async (formData) => {
@@ -371,6 +405,20 @@ export function FamilyMembersAdminCard({
       id="family-members"
       title="Family logins"
       sub="Manage who can sign in and which profiles each family member can view or edit."
+      action={
+        <Button
+          variant="secondary"
+          icon="plus"
+          disabled={busy}
+          onClick={() => {
+            createForm.clearErrors();
+            setNewRole('member');
+            setAdding(true);
+          }}
+        >
+          Add login
+        </Button>
+      }
     >
       <div className={styles.list}>
         {users.map((u) => (
@@ -410,31 +458,39 @@ export function FamilyMembersAdminCard({
         ))}
       </div>
 
-      <div className={styles.subSection}>
-        <div>
-          <h3 className={styles.subTitle}>Add family login</h3>
-          <p className={styles.subText}>
-            Create a login for a family member and choose whether they can view or edit each profile.
-          </p>
-        </div>
-        <form className={styles.form} onSubmit={createForm.submit} noValidate aria-busy={createForm.pending}>
-          <TextField label="Display name" name="displayName" placeholder="e.g. Meera" {...createForm.describe('displayName')} />
-          {createForm.error('displayName')}
-          <TextField label="Username" name="username" autoCapitalize="none" spellCheck={false} placeholder="e.g. meera" {...createForm.describe('username')} />
-          {createForm.error('username')}
-          <TextField label="Password" name="password" type="password" autoComplete="new-password" {...createForm.describe('password')} />
-          {createForm.error('password')}
-          <SelectField label="Account role" name="role" value={newRole} onChange={(e) => setNewRole(e.currentTarget.value as UserRole)}>
-            <option value="member">Member (selected profiles)</option>
-            <option value="admin">Admin (all profiles &amp; settings)</option>
-          </SelectField>
-          {newRole === 'member' && <ProfileAccessMatrix profiles={activeProfiles} />}
-          {createForm.summary}
-          <Button type="submit" disabled={createForm.pending}>
-            {createForm.pending ? 'Creating…' : 'Create login'}
-          </Button>
-        </form>
-      </div>
+      <Drawer
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add family login"
+        footer={
+          <div className={styles.drawerFoot}>
+            <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
+            <Button type="submit" form="create-user-form" disabled={createForm.pending}>
+              {createForm.pending ? 'Creating…' : 'Create login'}
+            </Button>
+          </div>
+        }
+      >
+        {adding && (
+          <form id="create-user-form" className={styles.form} onSubmit={createForm.submit} noValidate aria-busy={createForm.pending}>
+            <p className={styles.itemMeta}>
+              Create a login for a family member and choose whether they can view or edit each profile.
+            </p>
+            <TextField label="Display name" name="displayName" placeholder="e.g. Meera" {...createForm.describe('displayName')} />
+            {createForm.error('displayName')}
+            <TextField label="Username" name="username" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} placeholder="e.g. meera" {...createForm.describe('username')} />
+            {createForm.error('username')}
+            <TextField label="Password" name="password" type="password" autoComplete="new-password" {...createForm.describe('password')} />
+            {createForm.error('password')}
+            <SelectField label="Account role" name="role" value={newRole} onChange={(e) => setNewRole(e.currentTarget.value as UserRole)}>
+              <option value="member">Member (selected profiles)</option>
+              <option value="admin">Admin (all profiles &amp; settings)</option>
+            </SelectField>
+            {newRole === 'member' && <ProfileAccessMatrix profiles={activeProfiles} />}
+            {createForm.summary}
+          </form>
+        )}
+      </Drawer>
 
       <Drawer
         open={managing !== null}

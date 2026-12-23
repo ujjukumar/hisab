@@ -221,7 +221,7 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<Actio
 
     const nextHash = await hashPassword(parsed.data.newPassword);
     updateUserPassword(db, session.user.id, nextHash, { keepTokenHash: session.tokenHash });
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     return { ok: true };
   });
 }
@@ -230,7 +230,7 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<Actio
 export async function revokeOtherSessionsAction(): Promise<ActionResult> {
   return guardAuth((session) => {
     deleteUserSessions(db, session.user.id, { keepTokenHash: session.tokenHash });
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     return { ok: true };
   });
 }

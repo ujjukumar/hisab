@@ -45,7 +45,7 @@ export async function addBenchmark(formData: FormData): Promise<ActionResult> {
     });
     if (!result.ok) return result;
     await fillHistory([result.id], null).catch(() => undefined);
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     revalidatePath('/investments', 'layout');
     return { ok: true };
   });
@@ -99,7 +99,7 @@ export async function removeBenchmark(formData: FormData): Promise<ActionResult>
       tx.delete(benchmarkPrices).where(eq(benchmarkPrices.benchmarkId, parsed.data)).run();
       tx.delete(benchmarks).where(eq(benchmarks.id, parsed.data)).run();
     });
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     revalidatePath('/investments', 'layout');
     return { ok: true };
   });

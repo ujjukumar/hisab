@@ -49,9 +49,8 @@
 }
 
 .form > button,
-.control > button,
-.control > form > button,
-.control > a {
+.control > :not(.form),
+.control > form > button {
   align-self: flex-start;
 }
 
@@ -95,6 +94,38 @@
 
 .indices button[aria-busy='true'] {
   cursor: progress;
+}
+
+.drawerFoot {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.warnBox {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid color-mix(in oklab, var(--loss) 28%, transparent);
+  border-radius: var(--radius-inner);
+  background: var(--loss-tint);
+  color: var(--heading);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.cautionBtn:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--warn) 55%, var(--line-strong));
+  color: var(--warn);
+}
+
+.dangerBtn {
+  border-color: color-mix(in oklab, var(--loss) 42%, var(--line-strong));
+  color: var(--loss);
+}
+
+.dangerBtn:hover:not(:disabled) {
+  border-color: var(--loss);
+  background: var(--loss-tint);
+  color: var(--loss);
 }
 
 @media (max-width: 720px) {

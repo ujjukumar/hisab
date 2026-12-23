@@ -32,6 +32,18 @@
   overflow-wrap: anywhere;
 }
 
+.feedList {
+  margin: 0;
+  padding-inline-start: var(--space-md);
+  display: grid;
+  gap: var(--space-xs);
+  color: var(--text-2);
+}
+
+.dangerCard {
+  border-color: color-mix(in oklab, var(--loss) 32%, var(--line));
+}
+
 @media (max-width: 560px) {
   .about {
     grid-template-columns: minmax(0, 1fr);

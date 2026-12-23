@@ -28,7 +28,6 @@ import {
   users,
   valuations,
 } from '@/lib/db/schema';
-import type { VrFile } from '@/lib/domain/valueResearch';
 
 const dir = mkdtempSync(join(tmpdir(), 'hisaab-isolation-'));
 const dbFile = join(dir, 'isolation.db');
@@ -61,14 +60,12 @@ let qMoney: typeof import('@/lib/queries/money');
 let qBudgets: typeof import('@/lib/queries/budgets');
 let qInvestments: typeof import('@/lib/queries/investments');
 let qReports: typeof import('@/lib/queries/reports');
-let qImports: typeof import('@/lib/queries/imports');
 let qSettings: typeof import('@/lib/queries/settings');
 let aAccounts: typeof import('@/lib/actions/accounts');
 let aCategories: typeof import('@/lib/actions/categories');
 let aBudgets: typeof import('@/lib/actions/budgets');
 let aTransactions: typeof import('@/lib/actions/transactions');
 let aInvestments: typeof import('@/lib/actions/investments');
-let aApplyImport: typeof import('@/lib/actions/applyImport');
 let aSettings: typeof import('@/lib/actions/settings');
 let rExportAll: typeof import('@/app/api/export/all/route').GET;
 let rExportTxns: typeof import('@/app/api/export/transactions/route').GET;
@@ -263,14 +260,12 @@ beforeAll(async () => {
   qBudgets = await import('@/lib/queries/budgets');
   qInvestments = await import('@/lib/queries/investments');
   qReports = await import('@/lib/queries/reports');
-  qImports = await import('@/lib/queries/imports');
   qSettings = await import('@/lib/queries/settings');
   aAccounts = await import('@/lib/actions/accounts');
   aCategories = await import('@/lib/actions/categories');
   aBudgets = await import('@/lib/actions/budgets');
   aTransactions = await import('@/lib/actions/transactions');
   aInvestments = await import('@/lib/actions/investments');
-  aApplyImport = await import('@/lib/actions/applyImport');
   aSettings = await import('@/lib/actions/settings');
   rExportAll = (await import('@/app/api/export/all/route')).GET;
   rExportTxns = (await import('@/app/api/export/transactions/route')).GET;
@@ -380,43 +375,6 @@ describe('cross-profile isolation', () => {
     expect(valRes.ok).toBe(false);
     expect(conn.db.select().from(prices).where(eq(prices.assetId, assetBUnit.id)).all()).toHaveLength(1);
     expect(conn.db.select().from(valuations).where(eq(valuations.assetId, assetBManual.id)).all()).toHaveLength(1);
-  });
-
-  it('isolates Value Research import planning and writes by profileId', () => {
-    const vrFile: VrFile = {
-      rows: [
-        {
-          isin: 'INF00000000B',
-          name: 'Imported Alpha Mirror Fund',
-          type: 'mutual_fund',
-          accountRef: 'Folio 99',
-          date: '2026-09-10',
-          action: 'buy',
-          units: '20',
-          price: '200',
-          amount: 400000,
-          fees: 0,
-          priceAdjusted: false,
-          sheet: 'Transactions',
-          line: 2,
-        },
-      ],
-      skipped: [],
-      problems: [],
-    };
-    const plan = qImports.planImport(conn.db, profileA, vrFile);
-    expect(plan.duplicates).toBe(0);
-    expect(plan.investments[0]?.assetId).toBeNull();
-    expect(plan.add).toHaveLength(1);
-
-    // Reject forged accountId from Profile B
-    expect(aApplyImport.applyImport(conn.db, profileA, vrFile, { match: {}, assetClass: {} }, acctB.id).ok).toBe(false);
-
-    // Applying into Profile A creates a separate Profile A asset & txn without touching Profile B
-    const applied = aApplyImport.applyImport(conn.db, profileA, vrFile, { match: {}, assetClass: {} }, acctA.id);
-    expect(applied).toEqual({ ok: true, added: 1 });
-    expect(conn.db.select().from(assets).where(eq(assets.profileId, profileA)).all()).toHaveLength(2);
-    expect(conn.db.select().from(investmentTransactions).where(eq(investmentTransactions.profileId, profileB)).all()).toHaveLength(3);
   });
 
   it('allows viewer exports scoped to Profile A while blocking all mutations', async () => {

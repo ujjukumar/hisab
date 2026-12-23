@@ -263,7 +263,7 @@ export async function stopPriceJob(): Promise<PriceJobStatus | null> {
     const job = readPriceJob(tx);
     if (job?.state === 'running') writePriceJob(tx, { ...job, state: 'stopping' });
   });
-  revalidatePath('/settings');
+  revalidatePath('/settings', 'layout');
   return priceJobStatus();
 }
 
@@ -276,7 +276,7 @@ export async function recheckMissingPrices(): Promise<{ ok: true } | ActionFailu
     db.transaction((tx) => {
       tx.delete(settings).where(eq(settings.key, ABSENT_PRICES_SETTING)).run();
     });
-    revalidatePath('/settings');
+    revalidatePath('/settings', 'layout');
     return { ok: true as const };
   });
 }
