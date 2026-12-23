@@ -29,6 +29,37 @@ export function impliedFxRate(
   return rate.toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toFixed();
 }
 
+/**
+ * Build an O(log R) lookup over daily USD/INR rates.
+ * When `fallbackToEarliest` is true, dates before the first rate return the earliest rate.
+ */
+export function createFxLookup(
+  rates: ReadonlyMap<IsoDate, string>,
+  fallbackToEarliest = true,
+): (date: IsoDate) => string | null {
+  if (rates.size === 0) return () => null;
+  let sorted = true;
+  let prev: IsoDate | null = null;
+  const entries: [IsoDate, string][] = [];
+  for (const entry of rates) {
+    if (prev !== null && entry[0] < prev) sorted = false;
+    prev = entry[0];
+    entries.push(entry);
+  }
+  if (!sorted) entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return (date: IsoDate) => {
+    let lo = 0;
+    let hi = entries.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (entries[mid]![0] <= date) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) return entries[lo - 1]![1];
+    return fallbackToEarliest ? entries[0]![1] : null;
+  };
+}
+
 /** Rate on `date` or the latest earlier; before the first rate, the earliest available. */
 export function fxForDate(rates: ReadonlyMap<IsoDate, string>, date: IsoDate): string | null {
   let best: IsoDate | null = null;

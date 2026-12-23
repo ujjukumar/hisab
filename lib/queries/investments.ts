@@ -25,11 +25,11 @@ import type { Paise } from '@/lib/domain/money';
 import {
   choosePeriod,
   investmentPeriodRows,
+  performanceSeries,
   periodRows,
   periodStart,
-  sampleHistoryDates,
 } from '@/lib/domain/performance';
-import { buildPortfolio, type HoldingRow, type PortfolioData } from '@/lib/domain/portfolio';
+import { buildPortfolio, groupByAsset, type HoldingRow, type PortfolioData } from '@/lib/domain/portfolio';
 import {
   ABSENT_PRICES_SETTING,
   NO_MARKET_FILE_DATES_SETTING,
@@ -386,13 +386,24 @@ export function listInvestmentTxns(
     .orderBy(desc(investmentTransactions.date), desc(investmentTransactions.id));
   const found = query.all();
 
-  // Balance units need every earlier transaction of the asset, not just the filtered ones.
+  // Balance units need every earlier transaction of the matched assets, not just the filtered rows.
   const unitsAfter = new Map<number, string>();
-  const byAsset = new Map<number, HoldingTxn[]>();
-  for (const t of allTxns(profileId)) byAsset.set(t.assetId, [...(byAsset.get(t.assetId) ?? []), t]);
-  for (const assetId of new Set(found.map((r) => r.assetId))) {
-    for (const [id, u] of computeHolding(byAsset.get(assetId) ?? []).unitsAfter) {
-      unitsAfter.set(id, u.toFixed());
+  const assetIds = [...new Set(found.map((r) => r.assetId))];
+  if (assetIds.length > 0) {
+    const historyTxns = db
+      .select(txnColumns)
+      .from(investmentTransactions)
+      .where(
+        and(
+          eq(investmentTransactions.profileId, profileId),
+          inArray(investmentTransactions.assetId, assetIds),
+        ),
+      )
+      .all();
+    for (const list of groupByAsset(historyTxns).values()) {
+      for (const [id, u] of computeHolding(list).unitsAfter) {
+        unitsAfter.set(id, u.toFixed());
+      }
     }
   }
 
@@ -452,23 +463,14 @@ export function holdingHistory(
 ): HistoryPoint[] {
   const data = portfolioData(profileId);
   const asset = data.assets.find((a) => a.id === assetId);
-  const first = data.txns
-    .filter((t) => t.assetId === assetId)
-    .map((t) => t.date)
-    .sort()[0];
-  if (!asset || !first) return [];
+  if (!asset) return [];
   const own: PortfolioData = {
     assets: [asset],
     txns: data.txns.filter((t) => t.assetId === assetId),
     prices: data.prices.filter((p) => p.assetId === assetId),
     valuations: data.valuations.filter((v) => v.assetId === assetId),
   };
-  const end = today();
-  return sampleHistoryDates(own, first, end, from, true)
-    .map((date) => {
-      const [row] = buildPortfolio(own, date);
-      return { date, invested: row?.holding.cost ?? 0, worth: row?.value ?? 0 };
-    });
+  return performanceSeries(own, today(), from, true);
 }
 
 /* ---------- performance ---------- */
@@ -518,7 +520,7 @@ function stringListSetting(key: string): string[] {
 }
 
 /** Dates when neither exchange had a whole-market file in a settled backfill run. */
-export function noMarketFileDates(): Set<IsoDate> {
+function noMarketFileDates(): Set<IsoDate> {
   return new Set(stringListSetting(NO_MARKET_FILE_DATES_SETTING).filter(isValidDate));
 }
 

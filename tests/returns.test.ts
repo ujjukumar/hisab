@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { GROUPS, type GroupKey } from '@/lib/domain/assets';
+import { accountBalance, type Flow } from '@/lib/domain/balances';
+import { addDays, dayOfWeek } from '@/lib/domain/dates';
+import { fxForDate, usdCentsToPaise } from '@/lib/domain/fx';
+import { computeHolding } from '@/lib/domain/holdings';
+import { netWorthSeries, performanceSeries, sampleHistoryDates } from '@/lib/domain/performance';
+import { feedAssets, pastPriceNeeds } from '@/lib/domain/priceFeeds';
 import { buildPortfolio, type PortfolioData } from '@/lib/domain/portfolio';
 import { investedChanges, returnDates, returnSeries } from '@/lib/domain/returns';
+
+import { GROUPS, type GroupKey } from '@/lib/domain/assets';
 
 function referenceReturnSeries(data: PortfolioData, to: string, from: string | null) {
   const first = data.txns.reduce<string | null>(
@@ -199,5 +206,55 @@ describe('returnSeries incremental sweep parity', () => {
     expect(on('2025-02-10')).toEqual([{ asset: 'Equity Fund', action: 'sell', amount: -325200 }]);
     expect(on('2025-04-05')).toEqual([{ asset: 'PPF Account', action: 'deposit', amount: 1500000 }]);
     expect(on('2024-09-01')).toEqual([]);
+
+    // performanceSeries, netWorthSeries and pastPriceNeeds parity against naive recomputation.
+    const refPerf = sampleHistoryDates(data, '2024-01-05', '2026-04-01', null).map((date) => {
+      let invested = 0;
+      let worth = 0;
+      for (const r of buildPortfolio(data, date)) {
+        invested += r.sold ? 0 : r.holding.cost;
+        worth += r.value;
+      }
+      return { date, invested, worth };
+    });
+    expect(performanceSeries(data, '2026-04-01', null)).toEqual(refPerf);
+
+    const accounts = [
+      { id: 1, openingBalance: 500000, openingDate: '2024-01-01', archived: false, currency: 'INR' as const },
+      { id: 2, openingBalance: 10000, openingDate: '2024-06-01', archived: false, currency: 'USD' as const },
+    ];
+    const flows: Flow[] = [
+      { date: '2024-02-01', type: 'income', amount: 200000, accountId: 1, toAccountId: null },
+      { date: '2024-07-01', type: 'transfer', amount: 85000, toAmount: 1000, accountId: 1, toAccountId: 2 },
+    ];
+    const fx = new Map([['2024-06-01', '83.5'], ['2025-01-01', '85.2']]);
+    const nwDates = new Set(['2024-01-01', '2024-06-01', ...sampleHistoryDates(data, '2024-01-01', '2026-04-01', null)]);
+    const refNw = [...nwDates].sort().map((date) => {
+      const accountValue = accounts
+        .filter((a) => a.openingDate <= date)
+        .reduce((sum, a) => {
+          const bal = accountBalance(a, flows, date);
+          return sum + (a.currency === 'USD' ? usdCentsToPaise(bal, fxForDate(fx, date)!) : bal);
+        }, 0);
+      const investments = buildPortfolio(data, date).reduce((sum, r) => sum + r.value, 0);
+      return { date, accounts: accountValue, investments, worth: accountValue + investments };
+    });
+    expect(netWorthSeries(data, accounts, flows, '2026-04-01', null, fx)).toEqual(refNw);
+
+    const isinData: PortfolioData = {
+      ...data,
+      assets: data.assets.map((a) => (a.id === 1 ? { ...a, symbol: 'INF109K01Z48' } : a)),
+    };
+    const linked = feedAssets(isinData.assets);
+    const refNeeds = [];
+    for (let d = '2024-01-05'; d < '2024-03-10'; d = addDays(d, 1)) {
+      if (dayOfWeek(d) === 0 || dayOfWeek(d) === 6) continue;
+      const missing = linked.filter((a) => {
+        const own = isinData.txns.filter((t) => t.assetId === a.id && t.date <= d);
+        return own.length > 0 && computeHolding(own).units.gt(0) && !isinData.prices.some((p) => p.assetId === a.id && p.date === d);
+      });
+      if (missing.length) refNeeds.push({ date: d, linked: missing, cadence: 'daily' as const });
+    }
+    expect(pastPriceNeeds(isinData, '2024-03-10')).toEqual(refNeeds);
   });
 });

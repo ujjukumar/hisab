@@ -206,6 +206,7 @@ export async function getFamilyOverview(
   const fyRange = financialYearRange(fyYear, fyStartMonth);
   const fyLabel = `FY ${financialYearLabel(fyYear, fyStartMonth)}`;
 
+  const rates = allFxRates();
   const combinedData: PortfolioData = { assets: [], txns: [], prices: [], valuations: [] };
   const combinedSeriesAccounts: (OpeningBalance & { archived: boolean; currency: 'INR' | 'USD' })[] = [];
   const combinedFlows: Flow[] = [];
@@ -222,10 +223,11 @@ export async function getFamilyOverview(
   let monthExpense = 0;
 
   for (const profile of profileRows) {
-    const strip = moneyStrip(profile.id, month);
-    const accts = listAccounts(profile.id, asOf);
-    const activeAccounts = accts.filter((a) => !a.archived);
     const flows = allFlows(profile.id);
+    const shared = { flows, rates };
+    const strip = moneyStrip(profile.id, month, shared);
+    const accts = listAccounts(profile.id, asOf, shared);
+    const activeAccounts = accts.filter((a) => !a.archived);
     const pdata = portfolioData(profile.id);
     const hRows = buildPortfolio(pdata, asOf);
     const t = totals(hRows, asOf);
@@ -302,7 +304,7 @@ export async function getFamilyOverview(
     combinedFlows,
     asOf,
     chartFrom,
-    allFxRates(),
+    rates,
   );
 
   const byClass = new Map<Asset['assetClass'], Paise>(ASSET_CLASSES.map((c) => [c, 0]));
@@ -345,7 +347,6 @@ export async function getFamilyOverview(
 
   combinedAccounts.sort((a, b) => b.balanceInr - a.balanceInr || a.name.localeCompare(b.name));
 
-  const rates = allFxRates();
   let fyIncome = 0;
   let fyExpense = 0;
   for (const r of db

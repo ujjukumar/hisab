@@ -45,15 +45,15 @@ export default async function OverviewPage({
   const sort = tableSortFromParams(search, SORT_KEYS);
   const yearStart = await financialYearStartMonth(profileId);
   const data = portfolioData(profileId);
-  const scope = group
+  const groupById = new Map(all.map((row) => [row.asset.id, row.group]));
+  const groupAssetIds = group
+    ? new Set(all.filter((row) => row.group === group).map((row) => row.asset.id))
+    : null;
+  const scope = groupAssetIds
     ? {
         ...data,
-        assets: data.assets.filter((asset) =>
-          all.some((row) => row.asset.id === asset.id && row.group === group),
-        ),
-        txns: data.txns.filter((txn) =>
-          all.some((row) => row.asset.id === txn.assetId && row.group === group),
-        ),
+        assets: data.assets.filter((asset) => groupAssetIds.has(asset.id)),
+        txns: data.txns.filter((txn) => groupAssetIds.has(txn.assetId)),
       }
     : data;
   const first = scope.txns.reduce<string | null>(
@@ -72,12 +72,9 @@ export default async function OverviewPage({
       )
     : null;
   const points = range && !range.error ? returnSeries(scope, range.to, range.from) : [];
+  const txnAssetIds = new Set(scope.txns.map((txn) => txn.assetId));
   const groups = GROUPS.filter(({ key }) =>
-    scope.assets.some(
-      (asset) =>
-        all.some((row) => row.asset.id === asset.id && row.group === key) &&
-        scope.txns.some((txn) => txn.assetId === asset.id),
-    ),
+    scope.assets.some((asset) => groupById.get(asset.id) === key && txnAssetIds.has(asset.id)),
   );
   const lines: ReturnLine[] = points.length
     ? [

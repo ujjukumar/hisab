@@ -308,6 +308,8 @@ export function openDatabase(options: { migrate?: boolean } = {}): Connection {
     sqlite.exec('PRAGMA foreign_keys = ON');
     sqlite.exec('PRAGMA busy_timeout = 5000');
     sqlite.exec('PRAGMA secure_delete = ON');
+    sqlite.exec('PRAGMA temp_store = MEMORY');
+    sqlite.exec('PRAGMA cache_size = -16000');
 
     const db = drizzle({ client: sqlite });
     if (options.migrate !== false) {

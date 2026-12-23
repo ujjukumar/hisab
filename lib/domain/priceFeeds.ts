@@ -1,8 +1,9 @@
 import { Decimal } from 'decimal.js';
 import type { Asset } from '@/lib/db/schema';
 import { addDays, dayOfWeek, isValidDate, type IsoDate } from './dates';
-import { computeHolding } from './holdings';
-import type { PortfolioData } from './portfolio';
+import { createFxLookup } from './fx';
+import { byDateThenId, createHoldingState, stepHolding } from './holdings';
+import { groupByAsset, type PortfolioData } from './portfolio';
 import { parseVrDate } from './valueResearch';
 
 /** Reads AMFI NAVs and NSE/BSE bhavcopy into prices by ISIN (PLAN section 11, phase 8). */
@@ -94,11 +95,7 @@ export function usdPrice(inrPrice: string, fxRate: string | null | undefined): s
 
 /** The USD/INR rate for `date`, or the latest earlier one when that day had no rate (weekend). */
 export function fxOnOrBefore(rates: ReadonlyMap<IsoDate, string>, date: IsoDate): string | null {
-  let best: IsoDate | null = null;
-  for (const day of rates.keys()) {
-    if (day <= date && (best === null || day > best)) best = day;
-  }
-  return best === null ? null : (rates.get(best) ?? null);
+  return createFxLookup(rates, false)(date);
 }
 
 /**
@@ -252,32 +249,52 @@ export function pastPriceNeeds(
 ): PriceNeed[] {
   // US prices come from a per-ticker history request, not the per-date India loop.
   const linked = feedAssets(data.assets).filter((a) => a.feed !== 'us');
+  if (!linked.length) return [];
   const ids = new Set(linked.map((a) => a.id));
-  const txns = data.txns.filter((t) => ids.has(t.assetId));
-  const first = txns.reduce<IsoDate | null>(
-    (m, t) => (m === null || t.date < m ? t.date : m),
-    null,
-  );
-  if (first === null) return [];
-  const priceDates = new Map<number, IsoDate[]>();
-  for (const p of data.prices) {
-    if (ids.has(p.assetId))
-      priceDates.set(p.assetId, [...(priceDates.get(p.assetId) ?? []), p.date]);
+  const txnsByAsset = groupByAsset(data.txns, (t) => ids.has(t.assetId));
+  let first: IsoDate | null = null;
+  for (const list of txnsByAsset.values()) {
+    list.sort(byDateThenId);
+    const earliest = list[0]?.date;
+    if (earliest && (first === null || earliest < first)) first = earliest;
   }
+  if (first === null) return [];
+
+  const priceDates = new Map<number, Set<IsoDate>>();
+  for (const p of data.prices) {
+    if (!ids.has(p.assetId)) continue;
+    let set = priceDates.get(p.assetId);
+    if (!set) {
+      set = new Set<IsoDate>();
+      priceDates.set(p.assetId, set);
+    }
+    set.add(p.date);
+  }
+
+  const cursors = linked.map((asset) => ({
+    asset,
+    txns: txnsByAsset.get(asset.id) ?? [],
+    ti: 0,
+    state: createHoldingState(),
+    dates: priceDates.get(asset.id),
+  }));
 
   const needs: PriceNeed[] = [];
   for (let date = first; date < asOf; date = addDays(date, 1)) {
     const weekday = dayOfWeek(date);
     if (weekday === 0 || weekday === 6) continue;
     const exchangesClosed = gaps.noFileDates?.has(date) ?? false;
-    const missing = linked.filter((a) => {
-      if (a.navStartDate && date < a.navStartDate) return false;
-      if (exchangesClosed && a.feed === 'nse') return false;
-      if (gaps.absent?.has(absentPriceKey(a.id, date))) return false;
-      const own = txns.filter((t) => t.assetId === a.id && t.date <= date);
-      if (own.length === 0 || computeHolding(own).units.lte(0)) return false;
-      return !(priceDates.get(a.id) ?? []).includes(date);
-    });
+    const missing: FeedAsset[] = [];
+    for (const c of cursors) {
+      while (c.ti < c.txns.length && c.txns[c.ti]!.date <= date) {
+        stepHolding(c.state, c.txns[c.ti++]!);
+      }
+      if (c.ti === 0 || c.state.held.lte(0)) continue;
+      if (c.asset.navStartDate && date < c.asset.navStartDate) continue;
+      if (exchangesClosed && c.asset.feed === 'nse') continue;
+      if (gaps.absent?.has(absentPriceKey(c.asset.id, date))) continue;
+      if (!c.dates?.has(date)) missing.push(c.asset);
+    }
     if (missing.length) needs.push({ date, linked: missing, cadence: 'daily' });
   }
   return needs;

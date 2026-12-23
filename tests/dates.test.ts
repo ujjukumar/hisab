@@ -93,6 +93,19 @@ describe('leap years', () => {
     expect(dayOfWeek('2024-03-02')).toBe(6);
     expect(dayOfWeek('2024-03-03')).toBe(0);
   });
+
+  it('matches UTC calendar math across leap and century years', () => {
+    for (const start of ['1999-12-30', '2000-02-28', '2024-02-28', '2099-12-31', '2100-02-27']) {
+      for (const delta of [-400, -1, 0, 1, 2, 365, 366]) {
+        const d = new Date(`${start}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + delta);
+        const expected = d.toISOString().slice(0, 10);
+        expect(addDays(start, delta)).toBe(expected);
+        expect(daysBetween(start, expected)).toBe(delta);
+        expect(dayOfWeek(expected)).toBe(d.getUTCDay());
+      }
+    }
+  });
 });
 
 describe('financial year (April to March)', () => {
