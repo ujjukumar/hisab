@@ -402,8 +402,8 @@ export function CapitalGainsView({
         carryParts.length > 0) && (
         <div className={styles.notices} role="region" aria-label="Tax calculation notes">
           {bfParts.length > 0 && (
-            <div className={styles.notice}>
-              <span className={styles.noticeTitle}>Brought-forward losses applied (Schedule BFLA)</span>
+            <div className={styles.noticeInfo}>
+              <span className={styles.noticeInfoTitle}>Brought-forward losses applied (Schedule BFLA)</span>
               <span>
                 {bfParts.join(' · ')}. Set off against highest-tax non-exempt buckets first, keeping
                 the {formatINR(totals.exemptionLimit)} Sec 112A equity LTCG exemption untouched.
@@ -418,9 +418,8 @@ export function CapitalGainsView({
                 {report.mixedPlatformAssets.length === 1 ? '' : 's'}
               </span>
               <span>
-                These have both Dhan-synced and manual/imported trades without an explicit platform
-                name, so same-day trades across them will not pair as intraday until you set{' '}
-                <strong>Platform or broker</strong>:{' '}
+                These have manual/imported trades alongside multiple Dhan accounts without an
+                explicit platform name, so set <strong>Platform or broker</strong> on them:{' '}
                 {report.mixedPlatformAssets.map((a) => a.assetName).join(', ')}.
               </span>
             </div>
@@ -470,8 +469,8 @@ export function CapitalGainsView({
           )}
 
           {carryParts.length > 0 && (
-            <div className={styles.notice}>
-              <span className={styles.noticeTitle}>Unabsorbed losses to carry forward</span>
+            <div className={styles.noticeInfo}>
+              <span className={styles.noticeInfoTitle}>Unabsorbed losses to carry forward</span>
               <span>{carryParts.join(' · ')}.</span>
             </div>
           )}

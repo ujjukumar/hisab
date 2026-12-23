@@ -560,20 +560,39 @@ describe('non_equity_etf inference, Schedule CFL/BFLA and mixed platform checks'
     expect(rOverride.totals.exemptionUsed).toBe(10000000);
   });
 
-  it('flags assets mixing Dhan and non-Dhan rows without an explicit platform label', () => {
-    const a = makeAsset({ id: 20, name: 'Mixed Co', accountRef: null });
+  it('unifies single-Dhan + unlabeled manual rows, deduplicates Unassigned and ignores Not Available', () => {
+    const nse = makeAsset({ id: 20, name: 'Mixed Single Dhan', symbol: 'NSE01', accountRef: null });
+    const mf1 = makeAsset({ id: 21, name: 'Fund One', symbol: 'INF001', accountRef: 'Not Available' });
+    const mf2 = makeAsset({ id: 22, name: 'Fund Two', symbol: 'INF002', accountRef: null });
     const txns = [
-      trade(20, '2026-01-01', 'buy', '10', '100', 0, { source: 'dhan', externalId: '123:order:1' }),
-      trade(20, '2026-01-01', 'sell', '10', '110', 0, { source: null }),
+      trade(20, '2026-09-24', 'buy', '10', '100', 0, { source: null }),
+      trade(20, '2026-12-17', 'sell', '10', '120', 0, { source: 'dhan', externalId: '123:order:1' }),
+      trade(21, '2024-01-01', 'buy', '5', '100', 0),
+      trade(21, '2026-01-01', 'sell', '5', '150', 0),
+      trade(22, '2024-01-01', 'buy', '5', '100', 0),
+      trade(22, '2026-01-01', 'sell', '5', '150', 0),
     ];
-    const r = computeCapitalGains([a], txns);
-    expect(r.mixedPlatformAssets).toEqual([{ assetId: 20, assetName: 'Mixed Co' }]);
+    const r = computeCapitalGains([nse, mf1, mf2], txns);
+    expect(r.mixedPlatformAssets).toEqual([]);
+    expect(r.unmatchedSells).toEqual([]);
+    expect(r.platforms).toEqual([
+      { key: 'dhan:123', label: 'Dhan' },
+      { key: 'unassigned', label: 'Unassigned' },
+    ]);
+    const nseMatch = r.realized.find((x) => x.assetId === 20)!;
+    expect(nseMatch.gain).toBe(20000);
+    expect(nseMatch.platformLabel).toBe('Dhan');
 
-    const fixed = computeCapitalGains(
-      [a],
-      txns.map((t) => ({ ...t, platform: 'Dhan' })),
+    // Multiple Dhan accounts + unlabeled manual row still flags mixedPlatformAssets.
+    const multiDhan = makeAsset({ id: 23, name: 'Multi Dhan Co', symbol: 'MD01', accountRef: null });
+    const rMulti = computeCapitalGains(
+      [multiDhan],
+      [
+        trade(23, '2026-01-01', 'buy', '10', '100', 0, { source: null }),
+        trade(23, '2026-01-02', 'buy', '5', '100', 0, { source: 'dhan', externalId: '111:order:1' }),
+        trade(23, '2026-01-03', 'sell', '5', '120', 0, { source: 'dhan', externalId: '222:order:2' }),
+      ],
     );
-    expect(fixed.mixedPlatformAssets).toEqual([]);
-    expect(fixed.realized[0]!.gainType).toBe('intraday');
+    expect(rMulti.mixedPlatformAssets).toEqual([{ assetId: 23, assetName: 'Multi Dhan Co' }]);
   });
 });

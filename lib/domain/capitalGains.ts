@@ -230,6 +230,10 @@ export function resolveSymbolKey(asset: Pick<CapitalGainAsset, 'id' | 'symbol'>)
 export function resolvePlatformInfo(
   txn: Pick<CapitalGainTxn, 'platform' | 'source' | 'externalId'>,
   asset: Pick<CapitalGainAsset, 'id' | 'accountRef' | 'name'>,
+  options: {
+    dhanClientCount?: number;
+    fallbackDhanPlatform?: { key: string; label: string } | null;
+  } = {},
 ): { key: string; label: string } {
   const explicit = (txn.platform ?? '').trim();
   if (explicit) {
@@ -240,23 +244,31 @@ export function resolvePlatformInfo(
   }
   if (txn.source === 'dhan') {
     const clientId = txn.externalId?.split(':')[0]?.trim() ?? '';
-    if (clientId) {
+    const multiDhan = (options.dhanClientCount ?? 1) > 1;
+    if (clientId && multiDhan) {
       return {
         key: `dhan:${clientId.toLowerCase()}`,
         label: `Dhan (${clientId})`,
       };
     }
-    return { key: 'dhan', label: 'Dhan' };
-  }
-  const ref = (asset.accountRef ?? '').trim();
-  if (ref) {
     return {
-      key: `ref:${ref.toLowerCase().replace(/\s+/g, ' ')}`,
-      label: maskRef(ref) || ref,
+      key: clientId ? `dhan:${clientId.toLowerCase()}` : 'dhan',
+      label: 'Dhan',
     };
   }
+  const ref = (asset.accountRef ?? '').trim();
+  const masked = maskRef(ref);
+  if (masked) {
+    return {
+      key: `ref:${ref.toLowerCase().replace(/\s+/g, ' ')}`,
+      label: masked,
+    };
+  }
+  if (options.fallbackDhanPlatform) {
+    return options.fallbackDhanPlatform;
+  }
   return {
-    key: `asset:${asset.id}`,
+    key: 'unassigned',
     label: 'Unassigned',
   };
 }
@@ -749,6 +761,31 @@ export function computeCapitalGains(
   const assetById = new Map<number, CapitalGainAsset>();
   for (const a of assets) assetById.set(a.id, a);
 
+  // Discover distinct Dhan clientIds in the profile and per-asset Dhan ownership so
+  // unlabeled manual/VR rows on the same asset share that asset's single Dhan FIFO pool.
+  const allDhanClients = new Set<string>();
+  const dhanClientsByAsset = new Map<number, Set<string>>();
+  for (const txn of txns) {
+    if (txn.source !== 'dhan') continue;
+    if (txn.platform && txn.platform.trim()) continue;
+    const clientId = (txn.externalId?.split(':')[0]?.trim() ?? '').toLowerCase();
+    allDhanClients.add(clientId);
+    const set = dhanClientsByAsset.get(txn.assetId) ?? new Set<string>();
+    set.add(clientId);
+    dhanClientsByAsset.set(txn.assetId, set);
+  }
+  const dhanClientCount = allDhanClients.size;
+  const singleDhanForAsset = (assetId: number): { key: string; label: string } | null => {
+    const set = dhanClientsByAsset.get(assetId);
+    if (!set || set.size !== 1) return null;
+    const [clientId] = set;
+    const multiDhan = dhanClientCount > 1;
+    return {
+      key: clientId ? `dhan:${clientId}` : 'dhan',
+      label: clientId && multiDhan ? `Dhan (${clientId})` : 'Dhan',
+    };
+  };
+
   const platformIndex = new Map<string, string>();
   type PoolEntry = {
     symbolKey: string;
@@ -777,7 +814,10 @@ export function computeCapitalGains(
     }
 
     const symbolKey = resolveSymbolKey(asset);
-    const platform = resolvePlatformInfo(txn, asset);
+    const platform = resolvePlatformInfo(txn, asset, {
+      dhanClientCount,
+      fallbackDhanPlatform: singleDhanForAsset(asset.id),
+    });
     platformIndex.set(platform.key, platform.label);
     const poolId = `${symbolKey}\u0000${platform.key}`;
     let pool = pools.get(poolId);
@@ -1201,19 +1241,20 @@ export function computeCapitalGains(
     .map(([key, label]) => ({ key, label }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
-  // Detect assets mixing Dhan and non-Dhan rows without an explicit platform label.
-  const mixedFlags = new Map<number, { dhan: boolean; other: boolean }>();
+  // Only flag assets mixing non-Dhan rows with MULTIPLE Dhan accounts and no explicit platform.
+  // Single-Dhan unlabeled assets already unify cleanly into that Dhan FIFO pool above.
+  const mixedFlags = new Map<number, boolean>();
   for (const txn of txns) {
     if (txn.platform && txn.platform.trim()) continue;
     if (txn.action !== 'buy' && txn.action !== 'sell' && txn.action !== 'intraday') continue;
-    const f = mixedFlags.get(txn.assetId) ?? { dhan: false, other: false };
-    if (txn.source === 'dhan') f.dhan = true;
-    else f.other = true;
-    mixedFlags.set(txn.assetId, f);
+    if (txn.source === 'dhan') continue;
+    const asset = assetById.get(txn.assetId);
+    if (asset && maskRef((asset.accountRef ?? '').trim())) continue;
+    const dhanSet = dhanClientsByAsset.get(txn.assetId);
+    if (dhanSet && dhanSet.size > 1) mixedFlags.set(txn.assetId, true);
   }
-  const mixedPlatformAssets = [...mixedFlags.entries()]
-    .filter(([, f]) => f.dhan && f.other)
-    .map(([assetId]) => assetById.get(assetId))
+  const mixedPlatformAssets = [...mixedFlags.keys()]
+    .map((assetId) => assetById.get(assetId))
     .filter((a): a is CapitalGainAsset => Boolean(a))
     .map((a) => ({ assetId: a.id, assetName: a.name }))
     .sort((a, b) => a.assetName.localeCompare(b.assetName));

@@ -84,6 +84,68 @@
   color: var(--warn);
 }
 
+.noticeInfo {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  padding: var(--space-sm) var(--space-md);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.noticeInfoTitle {
+  font-weight: 600;
+  color: var(--heading);
+}
+
+.toolbarRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.bfDetails {
+  flex: 1 1 360px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--surface);
+  padding: var(--space-xs) var(--space-md);
+}
+
+.bfSummary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  user-select: none;
+}
+
+.bfSummary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.bfForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  padding-bottom: var(--space-2xs);
+}
+
+.bfField {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+
 .noticeList {
   margin: 0;
   padding-left: var(--space-md);

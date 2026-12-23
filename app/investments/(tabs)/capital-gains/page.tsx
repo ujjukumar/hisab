@@ -1,6 +1,7 @@
 import { requireProfilePage } from '@/lib/auth/session';
-import { ButtonLink } from '@/components/Button/Button';
+import { Button, ButtonLink } from '@/components/Button/Button';
 import { CapitalGainsView } from '@/components/CapitalGains/CapitalGainsTables';
+import styles from '@/components/CapitalGains/CapitalGainsView.module.css';
 import { SelectField, TextField } from '@/components/Field/Field';
 import { FilterForm } from '@/components/TransactionFilters/TransactionFilters';
 import {
@@ -39,106 +40,87 @@ export default async function CapitalGainsPage({
   return (
     <div className="wrap page-body">
       <div className="stack">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 'var(--space-md)',
-            flexWrap: 'wrap',
+        <FilterForm
+          path="/investments/capital-gains"
+          label="Filter capital gains"
+          values={{
+            fy: String(filters.fy),
+            platform: filters.platformKey ?? '',
+            cat: filters.taxCategory ?? '',
+            provisional: filters.includeProvisional ? '1' : '0',
+            slab: filters.slabRatePct !== null ? String(filters.slabRatePct) : '',
+            bfStcl: filters.bfStcl,
+            bfLtcl: filters.bfLtcl,
+            bfIntraday: filters.bfIntraday,
+            bfFno: filters.bfFno,
           }}
         >
-          <FilterForm
-            path="/investments/capital-gains"
-            label="Filter capital gains"
-            values={{
-              fy: String(filters.fy),
-              platform: filters.platformKey ?? '',
-              cat: filters.taxCategory ?? '',
-              provisional: filters.includeProvisional ? '1' : '0',
-              slab: filters.slabRatePct !== null ? String(filters.slabRatePct) : '',
-              bfStcl: filters.bfStcl,
-              bfLtcl: filters.bfLtcl,
-              bfIntraday: filters.bfIntraday,
-              bfFno: filters.bfFno,
-            }}
+          <SelectField label="Financial year" name="fy" defaultValue={String(filters.fy)}>
+            {fyOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Platform"
+            name="platform"
+            defaultValue={filters.platformKey ?? ''}
           >
-            <SelectField label="Financial year" name="fy" defaultValue={String(filters.fy)}>
-              {fyOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Platform"
-              name="platform"
-              defaultValue={filters.platformKey ?? ''}
-            >
-              <option value="">All platforms</option>
-              {report.platforms.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField label="Tax category" name="cat" defaultValue={filters.taxCategory ?? ''}>
-              <option value="">All categories</option>
-              {ASSET_TAX_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {TAX_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-              <option value="intraday">{TAX_CATEGORY_LABELS.intraday}</option>
-            </SelectField>
-            <SelectField
-              label="Provisional trades"
-              name="provisional"
-              defaultValue={filters.includeProvisional ? '1' : '0'}
-            >
-              <option value="1">Include</option>
-              <option value="0">Settled only</option>
-            </SelectField>
-            <SelectField
-              label="Slab rate (estimate)"
-              name="slab"
-              defaultValue={filters.slabRatePct !== null ? String(filters.slabRatePct) : ''}
-            >
-              <option value="">Not set</option>
-              {SLAB_RATE_OPTIONS.map((rate) => (
-                <option key={rate} value={rate}>
-                  {rate}%
-                </option>
-              ))}
-            </SelectField>
-            <details
-              open={hasBfOverride}
-              style={{
-                width: '100%',
-                border: '1px solid var(--line)',
-                borderRadius: 'var(--radius-inner)',
-                background: 'var(--surface)',
-                padding: 'var(--space-xs) var(--space-sm)',
-              }}
-            >
-              <summary
-                style={{
-                  cursor: 'pointer',
-                  fontSize: 'var(--text-sm)',
-                  fontWeight: 500,
-                  color: 'var(--text-2)',
-                }}
-              >
-                Brought-forward losses override (Schedule CFL, ₹) — leave blank for automatic
-              </summary>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 'var(--space-sm)',
-                  paddingTop: 'var(--space-sm)',
-                }}
-              >
+            <option value="">All platforms</option>
+            {report.platforms.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label="Tax category" name="cat" defaultValue={filters.taxCategory ?? ''}>
+            <option value="">All categories</option>
+            {ASSET_TAX_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {TAX_CATEGORY_LABELS[c]}
+              </option>
+            ))}
+            <option value="intraday">{TAX_CATEGORY_LABELS.intraday}</option>
+          </SelectField>
+          <SelectField
+            label="Provisional trades"
+            name="provisional"
+            defaultValue={filters.includeProvisional ? '1' : '0'}
+          >
+            <option value="1">Include</option>
+            <option value="0">Settled only</option>
+          </SelectField>
+          <SelectField
+            label="Slab rate (estimate)"
+            name="slab"
+            defaultValue={filters.slabRatePct !== null ? String(filters.slabRatePct) : ''}
+          >
+            <option value="">Not set</option>
+            {SLAB_RATE_OPTIONS.map((rate) => (
+              <option key={rate} value={rate}>
+                {rate}%
+              </option>
+            ))}
+          </SelectField>
+        </FilterForm>
+
+        <div className={styles.toolbarRow}>
+          <details open={hasBfOverride} className={styles.bfDetails}>
+            <summary className={styles.bfSummary}>
+              Brought-forward losses override (Schedule CFL, ₹) — leave blank for automatic
+            </summary>
+            <form method="get" action="/investments/capital-gains" className={styles.bfForm}>
+              <input type="hidden" name="fy" value={filters.fy} />
+              {filters.platformKey && (
+                <input type="hidden" name="platform" value={filters.platformKey} />
+              )}
+              {filters.taxCategory && <input type="hidden" name="cat" value={filters.taxCategory} />}
+              {!filters.includeProvisional && <input type="hidden" name="provisional" value="0" />}
+              {filters.slabRatePct !== null && (
+                <input type="hidden" name="slab" value={filters.slabRatePct} />
+              )}
+              <div className={styles.bfField}>
                 <TextField
                   label={`STCL (auto: ${formatINR(totals.autoBroughtForwardStcl)})`}
                   name="bfStcl"
@@ -146,6 +128,8 @@ export default async function CapitalGainsPage({
                   placeholder="Auto"
                   defaultValue={filters.bfStcl}
                 />
+              </div>
+              <div className={styles.bfField}>
                 <TextField
                   label={`LTCL (auto: ${formatINR(totals.autoBroughtForwardLtcl)})`}
                   name="bfLtcl"
@@ -153,6 +137,8 @@ export default async function CapitalGainsPage({
                   placeholder="Auto"
                   defaultValue={filters.bfLtcl}
                 />
+              </div>
+              <div className={styles.bfField}>
                 <TextField
                   label={`Intraday (auto: ${formatINR(totals.autoBroughtForwardIntradayLoss)})`}
                   name="bfIntraday"
@@ -160,6 +146,8 @@ export default async function CapitalGainsPage({
                   placeholder="Auto"
                   defaultValue={filters.bfIntraday}
                 />
+              </div>
+              <div className={styles.bfField}>
                 <TextField
                   label={`F&O (auto: ${formatINR(totals.autoBroughtForwardFnoLoss)})`}
                   name="bfFno"
@@ -168,8 +156,11 @@ export default async function CapitalGainsPage({
                   defaultValue={filters.bfFno}
                 />
               </div>
-            </details>
-          </FilterForm>
+              <Button type="submit" variant="secondary">
+                Apply override
+              </Button>
+            </form>
+          </details>
 
           {report.realized.length > 0 && (
             <ButtonLink
@@ -194,7 +185,7 @@ export default async function CapitalGainsPage({
           the same symbol on the same platform are paired as intraday (speculative business income).
           Fees shown are combined charges as recorded — STT is not separated from brokerage, so
           verify exact figures against your broker&apos;s tax P&amp;L before filing. Estimates exclude
-          surcharge, pre-2018 grandfathering, and prior-year carried-forward losses.
+          surcharge and pre-2018 grandfathering.
         </p>
       </div>
     </div>
