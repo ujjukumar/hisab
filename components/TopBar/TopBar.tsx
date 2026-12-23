@@ -33,6 +33,7 @@ const NAV = [
   { href: '/investments', label: 'Investments' },
   { href: '/reports', label: 'Reports' },
   { href: '/settings', label: 'Settings' },
+  { href: '/site-map', label: 'Site map' },
 ];
 
 const ROLE_LABELS: Record<TopBarProfile['role'], string> = {

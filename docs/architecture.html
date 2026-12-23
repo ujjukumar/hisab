@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hisaab Architecture Map</title>
+  <style>
+    /* Self-contained offline palette matching Hisaab styles/tokens.css (Refract light & dark) */
+    :root {
+      --bg-light: oklch(97.4% 0.007 95);
+      --bg-dark: oklch(18.5% 0.022 245);
+      --card-light: oklch(99.7% 0.003 95);
+      --card-dark: oklch(22.5% 0.026 243);
+      --content-light: oklch(95.4% 0.011 85);
+      --content-dark: oklch(26.5% 0.028 240);
+      --border-light: oklch(90% 0.009 230);
+      --border-dark: oklch(100% 0 0 / 0.12);
+      --fg-light: oklch(23% 0.035 245);
+      --fg-dark: oklch(96% 0.008 225);
+      --muted-light: oklch(45% 0.026 240);
+      --muted-dark: oklch(75% 0.018 232);
+      --placeholder-light: oklch(51% 0.02 240);
+      --placeholder-dark: oklch(65% 0.018 235);
+      --primary-light: oklch(48% 0.12 236);
+      --primary-dark: oklch(79% 0.1 228);
+      --on-primary-light: oklch(99% 0.003 95);
+      --on-primary-dark: oklch(18.5% 0.022 245);
+      --gain-light: oklch(47% 0.12 152);
+      --gain-dark: oklch(79% 0.13 155);
+      --warn-light: oklch(52% 0.13 65);
+      --warn-dark: oklch(79% 0.13 75);
+      --loss-light: oklch(50% 0.18 27);
+      --loss-dark: oklch(75% 0.14 25);
+      --c1-light: oklch(52% 0.12 236);
+      --c1-dark: oklch(72% 0.11 236);
+      --c2-light: oklch(56% 0.1 190);
+      --c2-dark: oklch(76% 0.09 190);
+      --c3-light: oklch(58% 0.11 50);
+      --c3-dark: oklch(76% 0.09 50);
+      --c4-light: oklch(54% 0.1 295);
+      --c4-dark: oklch(72% 0.08 295);
+      --c5-light: oklch(56% 0.1 95);
+      --c5-dark: oklch(82% 0.09 95);
+
+      --background: var(--bg-light);
+      --card: var(--card-light);
+      --content: var(--content-light);
+      --border: var(--border-light);
+      --foreground: var(--fg-light);
+      --muted-foreground: var(--muted-light);
+      --placeholder: var(--placeholder-light);
+      --code-foreground: var(--fg-light);
+      --primary: var(--primary-light);
+      --primary-foreground: var(--on-primary-light);
+      --success: var(--gain-light);
+      --warning: var(--warn-light);
+      --error: var(--loss-light);
+      --chart-1: var(--c1-light);
+      --chart-2: var(--c2-light);
+      --chart-3: var(--c3-light);
+      --chart-4: var(--c4-light);
+      --chart-5: var(--c5-light);
+
+      color-scheme: light dark;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --background: light-dark(var(--bg-light), var(--bg-dark));
+        --card: light-dark(var(--card-light), var(--card-dark));
+        --content: light-dark(var(--content-light), var(--content-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --foreground: light-dark(var(--fg-light), var(--fg-dark));
+        --muted-foreground: light-dark(var(--muted-light), var(--muted-dark));
+        --placeholder: light-dark(var(--placeholder-light), var(--placeholder-dark));
+        --code-foreground: light-dark(var(--fg-light), var(--fg-dark));
+        --primary: light-dark(var(--primary-light), var(--primary-dark));
+        --primary-foreground: light-dark(var(--on-primary-light), var(--on-primary-dark));
+        --success: light-dark(var(--gain-light), var(--gain-dark));
+        --warning: light-dark(var(--warn-light), var(--warn-dark));
+        --error: light-dark(var(--loss-light), var(--loss-dark));
+        --chart-1: light-dark(var(--c1-light), var(--c1-dark));
+        --chart-2: light-dark(var(--c2-light), var(--c2-dark));
+        --chart-3: light-dark(var(--c3-light), var(--c3-dark));
+        --chart-4: light-dark(var(--c4-light), var(--c4-dark));
+        --chart-5: light-dark(var(--c5-light), var(--c5-dark));
+      }
+    }
+
+    [data-theme='dark'] {
+      color-scheme: dark;
+      --background: var(--bg-dark);
+      --card: var(--card-dark);
+      --content: var(--content-dark);
+      --border: var(--border-dark);
+      --foreground: var(--fg-dark);
+      --muted-foreground: var(--muted-dark);
+      --placeholder: var(--placeholder-dark);
+      --code-foreground: var(--fg-dark);
+      --primary: var(--primary-dark);
+      --primary-foreground: var(--on-primary-dark);
+      --success: var(--gain-dark);
+      --warning: var(--warn-dark);
+      --error: var(--loss-dark);
+      --chart-1: var(--c1-dark);
+      --chart-2: var(--c2-dark);
+      --chart-3: var(--c3-dark);
+      --chart-4: var(--c4-dark);
+      --chart-5: var(--c5-dark);
+    }
+
+    [data-theme='light'] {
+      color-scheme: light;
+      --background: var(--bg-light);
+      --card: var(--card-light);
+      --content: var(--content-light);
+      --border: var(--border-light);
+      --foreground: var(--fg-light);
+      --muted-foreground: var(--muted-light);
+      --placeholder: var(--placeholder-light);
+      --code-foreground: var(--fg-light);
+      --primary: var(--primary-light);
+      --primary-foreground: var(--on-primary-light);
+      --success: var(--gain-light);
+      --warning: var(--warn-light);
+      --error: var(--loss-light);
+      --chart-1: var(--c1-light);
+      --chart-2: var(--c2-light);
+      --chart-3: var(--c3-light);
+      --chart-4: var(--c4-light);
+      --chart-5: var(--c5-light);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 14px;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .container { max-width: 1440px; margin: 0 auto; padding-inline: 16px; }
+    @media (min-width: 640px) { .container { padding-inline: 24px; } }
+
+    .site-header {
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+    .header-inner { padding-top: 14px; }
+    .header-top {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 12px;
+    }
+    @media (min-width: 768px) {
+      .header-top { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+    }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--foreground);
+    }
+    .meta-line {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .search-wrap { flex: 1; min-width: 200px; }
+    @media (min-width: 640px) { .search-wrap { flex: none; width: 256px; } }
+    .search-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+    }
+    .search-input::placeholder { color: var(--placeholder); }
+
+    .btn {
+      height: 32px;
+      padding: 0 10px;
+      font: 500 12px/1 inherit;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn-lg { height: 36px; padding: 0 12px; border-radius: 8px; }
+    .btn-sq { width: 32px; padding: 0; font-weight: 600; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .btn-outline-primary {
+      background: var(--card);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .btn-sm { height: 28px; padding: 0 8px; }
+
+    .search-results {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-bottom: 12px;
+    }
+
+    /* Accessible tab strip */
+    .tab-scroller {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: inline proximity;
+      margin-bottom: -1px;
+    }
+    .tab-scroller::-webkit-scrollbar { display: none; }
+    [role="tab"] {
+      position: relative;
+      flex: none;
+      white-space: nowrap;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      padding: 10px 12px;
+      font: 500 13px/1.2 inherit;
+      color: var(--muted-foreground);
+      scroll-snap-align: start;
+    }
+    [role="tab"]:hover { color: var(--foreground); }
+    [role="tab"][aria-selected="true"] { color: var(--primary); }
+    [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--primary);
+    }
+
+    [role="tab"]:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible,
+    .node-group:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    main { padding-block: 16px 24px; display: grid; gap: 16px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .controls-bar {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    @media (min-width: 1024px) {
+      .controls-bar { flex-direction: row; align-items: center; justify-content: space-between; }
+    }
+    .subtitle { margin: 0; font-size: 13px; font-weight: 500; color: var(--foreground); }
+    .legend {
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 16px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 2px solid var(--border);
+    }
+    .swatch-up {
+      border-color: var(--chart-2);
+      background: color-mix(in srgb, var(--chart-2) 16%, var(--card));
+    }
+    .swatch-down {
+      border-color: var(--chart-1);
+      background: color-mix(in srgb, var(--chart-1) 16%, var(--card));
+    }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
+    .job-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-right: 4px; }
+    .zoom-readout { width: 44px; text-align: center; font-size: 12px; color: var(--muted-foreground); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .workspace { grid-template-columns: minmax(0, 1fr) 340px; }
+    }
+    .diagram-card { overflow: hidden; min-width: 0; }
+    .diagram-scroll {
+      overflow: auto;
+      padding: 12px;
+      -webkit-overflow-scrolling: touch;
+      background-image: radial-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    @media (min-width: 640px) { .diagram-scroll { padding: 16px; } }
+
+    .inspector { padding: 14px 16px; display: grid; gap: 12px; }
+    @media (min-width: 1024px) {
+      .inspector { position: sticky; top: 12px; max-height: calc(100vh - 96px); overflow-y: auto; }
+      .workspace { grid-template-columns: minmax(0, 1fr) 300px; }
+    }
+    .inspector h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--foreground); }
+    .inspector h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--foreground); }
+    .inspector-section { padding-top: 10px; border-top: 1px solid var(--border); }
+    .inspector-p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
+    .inspector-p-main { margin: 0; font-size: 13px; line-height: 1.5; color: var(--foreground); }
+    .inspector-list { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted-foreground); display: grid; gap: 5px; }
+    .inspector-list strong { color: var(--foreground); }
+    .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .file-item {
+      font-size: 12px;
+      color: var(--code-foreground);
+      background: var(--content);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      word-break: break-all;
+    }
+    .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dir-label-up { color: var(--chart-2); }
+    .dir-label-down { color: var(--chart-1); }
+
+    .badge-chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      line-height: 1.2;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+    }
+    .jump-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      cursor: pointer;
+    }
+    .jump-pill:hover {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    }
+    .muted { color: var(--muted-foreground); }
+    .small { font-size: 12px; }
+
+    /* Footprint strip */
+    .inventory { padding: 16px; }
+    .inventory h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--foreground); }
+    .inv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 640px) { .inv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 960px) { .inv-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .inv-cell {
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--content);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .inv-cell strong { display: block; margin-top: 2px; font-size: 14px; color: var(--foreground); }
+
+    /* Compact chrome when embedded inside /site-map iframe */
+    html.is-embedded .title-brand-row { display: none; }
+    html.is-embedded .header-inner { padding-top: 8px; }
+    html.is-embedded .header-top { padding-bottom: 6px; gap: 8px; }
+
+    /* Table alternative */
+    .table-wrap { padding: 16px; overflow-x: auto; }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 12px; }
+    caption { text-align: left; font-size: 14px; font-weight: 600; color: var(--foreground); padding-bottom: 12px; }
+    thead tr { border-bottom: 1px solid var(--border); text-align: left; color: var(--muted-foreground); }
+    tbody tr { border-bottom: 1px solid var(--border); vertical-align: top; }
+    th, td { padding: 8px 14px 8px 0; overflow-wrap: anywhere; }
+    td:last-child { padding-right: 0; }
+    .table-pick {
+      background: none;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      font-weight: 600;
+      color: var(--foreground);
+      text-align: left;
+      text-decoration: underline;
+      text-decoration-color: var(--border);
+      cursor: pointer;
+    }
+    .table-pick:hover { text-decoration-color: var(--primary); color: var(--primary); }
+
+    /* Inline SVG states */
+    .node-group { cursor: pointer; transition: opacity 140ms ease; }
+    .node-rect {
+      fill: var(--card);
+      stroke: var(--border);
+      stroke-width: 1.5;
+      transition: stroke 140ms ease, stroke-width 140ms ease, fill 140ms ease;
+    }
+    .node-group:hover .node-rect { stroke: var(--primary); stroke-width: 2; }
+    .node-group.is-selected .node-rect {
+      stroke: var(--primary);
+      stroke-width: 2.75;
+      fill: color-mix(in srgb, var(--primary) 13%, var(--card));
+    }
+    .node-group.is-upstream .node-rect {
+      stroke: var(--chart-2);
+      stroke-width: 2.25;
+      fill: color-mix(in srgb, var(--chart-2) 12%, var(--card));
+    }
+    .node-group.is-downstream .node-rect {
+      stroke: var(--chart-1);
+      stroke-width: 2.25;
+      fill: color-mix(in srgb, var(--chart-1) 12%, var(--card));
+    }
+    .node-group.is-dimmed { opacity: 0.28; }
+    .node-group.is-search-match .node-rect { stroke: var(--warning); stroke-width: 2.75; }
+
+    .edge-path {
+      fill: none;
+      stroke: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+      stroke-width: 1.5;
+      transition: opacity 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
+    }
+    .edge-path.is-dashed { stroke-dasharray: 5 4; }
+    .edge-path.is-dimmed { opacity: 0.14; }
+    .edge-path.is-upstream { stroke: var(--chart-2); stroke-width: 2.4; opacity: 1; }
+    .edge-path.is-downstream { stroke: var(--chart-1); stroke-width: 2.4; opacity: 1; }
+    .edge-path.is-hover { stroke: var(--primary); stroke-width: 2.2; opacity: 1; }
+
+    .edge-label-bg { fill: var(--card); opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
+    .edge-label { font-size: 12px; fill: var(--foreground); font-weight: 500; opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
+    .edge-label-bg.is-active, .edge-label.is-active { opacity: 0.96; }
+    .edge-label.is-dimmed { opacity: 0; }
+
+    .zone-box {
+      fill: color-mix(in srgb, var(--content) 72%, transparent);
+      stroke: color-mix(in srgb, var(--border) 95%, transparent);
+      stroke-width: 1.2;
+      stroke-dasharray: 6 4;
+    }
+    .zone-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      fill: var(--muted-foreground);
+      text-transform: uppercase;
+    }
+
+    .accent-client { fill: var(--chart-5); }
+    .accent-entry { fill: var(--chart-1); }
+    .accent-auth { fill: var(--chart-4); }
+    .accent-data { fill: var(--chart-2); }
+    .accent-domain { fill: var(--chart-3); }
+    .accent-db { fill: var(--success); }
+    .accent-ext { fill: var(--warning); }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+    .skip-link {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 50;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      text-decoration: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .node-group, .node-rect, .edge-path { transition: none; }
+    }
+  </style>
+  <script>
+    (function () {
+      function syncTheme() {
+        try {
+          var t = null;
+          if (window.parent && window.parent !== window) {
+            t = window.parent.document.documentElement.dataset.theme || null;
+          }
+          if (!t) {
+            var stored = localStorage.getItem('hisaab-theme');
+            if (stored === 'light' || stored === 'dark') t = stored;
+          }
+          if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+          else delete document.documentElement.dataset.theme;
+        } catch (e) {}
+      }
+      if (window.parent && window.parent !== window) {
+        document.documentElement.classList.add('is-embedded');
+      }
+      syncTheme();
+      window.addEventListener('storage', syncTheme);
+      window.addEventListener('DOMContentLoaded', function () {
+        try {
+          if (window.parent && window.parent !== window) {
+            new MutationObserver(syncTheme).observe(window.parent.document.documentElement, {
+              attributes: true,
+              attributeFilter: ['data-theme'],
+            });
+          }
+        } catch (e) {}
+      });
+    })();
+  </script>
+</head>
+<body>
+  <a href="#diagram-main" class="skip-link visually-hidden">Skip to diagram</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-top">
+        <div class="title-brand-row">
+          <div class="title-row">
+            <h1>Hisaab Architecture Map</h1>
+            <span class="badge-chip mono">docs/architecture.html</span>
+          </div>
+          <p class="meta-line">
+            195 code files · 19 SQLite tables · ~21 routes + 10 APIs · Node 26.15.1 · Next.js 16.4.6 · Drizzle 1.0.0-rc.6
+          </p>
+        </div>
+
+        <div class="header-controls">
+          <div class="search-wrap">
+            <label for="global-search" class="visually-hidden">Search nodes, files, routes, or tables</label>
+            <input id="global-search" class="search-input" type="search" autocomplete="off" placeholder="Search file, route, table, API..." />
+          </div>
+          <button id="toggle-table-btn" class="btn btn-lg" type="button" aria-pressed="false">Table view</button>
+        </div>
+      </div>
+
+      <div id="search-results" class="search-results" hidden aria-label="Search matches"></div>
+
+      <div role="tablist" aria-label="Architecture views" class="tab-scroller">
+        <button type="button" role="tab" id="tab-system" aria-selected="true" tabindex="0" data-view="system">System &amp; deploy</button>
+        <button type="button" role="tab" id="tab-routes" aria-selected="false" tabindex="-1" data-view="routes">Pages &amp; routes</button>
+        <button type="button" role="tab" id="tab-flow" aria-selected="false" tabindex="-1" data-view="flow">Request &amp; data flow</button>
+        <button type="button" role="tab" id="tab-erd" aria-selected="false" tabindex="-1" data-view="erd">Database (19 tables)</button>
+        <button type="button" role="tab" id="tab-jobs" aria-selected="false" tabindex="-1" data-view="jobs">External jobs &amp; sync</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="diagram-main" class="container">
+    <div class="card controls-bar">
+      <div>
+        <p id="view-subtitle" class="subtitle"></p>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch swatch-up" aria-hidden="true"></span>Upstream (calls / parent)</span>
+          <span class="legend-item"><span class="swatch swatch-down" aria-hidden="true"></span>Downstream (uses / child)</span>
+          <span class="legend-item">
+            <svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="currentColor" stroke-width="1.6" /></svg>
+            Direct / FK
+          </span>
+          <span class="legend-item">
+            <svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4" /></svg>
+            HTTPS / async / optional
+          </span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div id="jobs-filter-bar" class="job-filters" hidden role="group" aria-label="Filter job flows">
+          <button type="button" data-job-filter="all" aria-pressed="true" class="btn btn-primary">All</button>
+          <button type="button" data-job-filter="backfill" aria-pressed="false" class="btn">Backfill</button>
+          <button type="button" data-job-filter="refresh" aria-pressed="false" class="btn">Refresh</button>
+          <button type="button" data-job-filter="dhan" aria-pressed="false" class="btn">Dhan</button>
+          <button type="button" data-job-filter="import" aria-pressed="false" class="btn">VR Import</button>
+        </div>
+        <button id="zoom-out-btn" class="btn btn-sq" type="button" aria-label="Zoom out">−</button>
+        <span id="zoom-readout" class="zoom-readout mono">100%</span>
+        <button id="zoom-in-btn" class="btn btn-sq" type="button" aria-label="Zoom in">+</button>
+        <button id="fit-view-btn" class="btn" type="button">Fit</button>
+        <button id="reset-view-btn" class="btn" type="button">Reset</button>
+        <button id="clear-sel-btn" class="btn btn-outline-primary" type="button" hidden>Clear focus</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="card diagram-card">
+        <div role="tabpanel" id="panel-system" aria-labelledby="tab-system" class="view-panel">
+          <div id="canvas-system" class="diagram-scroll"></div>
+        </div>
+        <div role="tabpanel" id="panel-routes" aria-labelledby="tab-routes" hidden class="view-panel">
+          <div id="canvas-routes" class="diagram-scroll"></div>
+        </div>
+        <div role="tabpanel" id="panel-flow" aria-labelledby="tab-flow" hidden class="view-panel">
+          <div id="canvas-flow" class="diagram-scroll"></div>
+        </div>
+        <div role="tabpanel" id="panel-erd" aria-labelledby="tab-erd" hidden class="view-panel">
+          <div id="canvas-erd" class="diagram-scroll"></div>
+        </div>
+        <div role="tabpanel" id="panel-jobs" aria-labelledby="tab-jobs" hidden class="view-panel">
+          <div id="canvas-jobs" class="diagram-scroll"></div>
+        </div>
+
+        <div id="table-alternative" class="table-wrap" hidden></div>
+      </section>
+
+      <aside class="card inspector" aria-label="Selected node details">
+        <div id="inspector-empty" style="display:grid; gap:12px;">
+          <div>
+            <h2>Click any box to inspect it</h2>
+            <p class="inspector-p" style="margin-top:6px;">
+              Selecting a node highlights everything that calls into it (upstream) and everything it reads, writes, or triggers (downstream), along with real files, tables, and caveats.
+            </p>
+          </div>
+          <div class="inspector-section">
+            <h3>Quick facts</h3>
+            <ul class="inspector-list">
+              <li><strong>Runtime deps (7):</strong> next, react, react-dom, drizzle-orm, zod, decimal.js, server-only.</li>
+              <li><strong>Money rule:</strong> integer paise (<code class="mono">Paise</code>) in code &amp; DB; decimal strings + <code class="mono">decimal.js</code> for units, prices, FX.</li>
+              <li><strong>Dates rule:</strong> <code class="mono">YYYY-MM-DD</code> strings via <code class="mono">lib/domain/dates.ts</code>.</li>
+              <li><strong>DB access:</strong> only <code class="mono">lib/queries</code> and <code class="mono">lib/actions</code> (plus <code class="mono">lib/auth</code> &amp; <code class="mono">assetResolver.ts</code>) touch SQLite.</li>
+              <li><strong>Zero-perf embed:</strong> <code class="mono">/site-map</code> reads this static file lazily on demand via <code class="mono">/api/site-map</code> — zero extra JS on other pages.</li>
+              <li><strong>Caveats spotted:</strong> <code class="mono">lib/feeds/upstox.ts</code> &amp; <code class="mono">lib/brokers/dhan/*</code> also go online beyond <code class="mono">lib/feeds.ts</code>; <code class="mono">reports.ts</code> sums raw amounts without USD→INR FX.</li>
+            </ul>
+          </div>
+          <div class="inspector-section">
+            <h3>Jump to a key piece</h3>
+            <div class="pill-row" id="starter-jumps"></div>
+          </div>
+        </div>
+
+        <div id="inspector-detail" hidden style="display:grid; gap:14px;"></div>
+      </aside>
+    </div>
+
+    <section class="card inventory" aria-label="Codebase inventory">
+      <h2>Verified codebase footprint (excl. migrations &amp; tests)</h2>
+      <div class="inv-grid">
+        <div class="inv-cell"><div class="muted">app/ routes &amp; UI</div><strong class="mono">45 files</strong><span class="muted mono">~4,730 lines</span></div>
+        <div class="inv-cell"><div class="muted">components/</div><strong class="mono">64 files</strong><span class="muted mono">~11,742 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/actions/</div><strong class="mono">19 files</strong><span class="muted mono">5,244 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/domain/</div><strong class="mono">18 files</strong><span class="muted mono">4,400 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/brokers/dhan/</div><strong class="mono">11 files</strong><span class="muted mono">2,684 lines</span></div>
+        <div class="inv-cell"><div class="muted">queries / auth / db</div><strong class="mono">21 files</strong><span class="muted mono">4,420 lines</span></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    (() => {
+      const VIEWS = {
+        system: {
+          title: 'System & deployment',
+          subtitle: 'Browser → Tailscale HTTPS → local Next.js server on myvm → SQLite + disk cache + outbound market/broker APIs.',
+          width: 1120,
+          height: 680,
+          zones: [
+            { x: 20, y: 20, w: 190, h: 635, label: 'Client' },
+            { x: 235, y: 20, w: 560, h: 635, label: 'VM: ujju@myvm (/home/ujju/hisaab)' },
+            { x: 820, y: 20, w: 280, h: 635, label: 'External HTTPS' },
+          ],
+          nodes: [
+            {
+              id: 'sys-browser', x: 40, y: 150, w: 150, h: 82, accent: 'client',
+              title: 'Owner Browser', sub: 'Desktop / Phone', badge: 'Client',
+              files: ['app/layout.tsx', 'app/sw.js/route.ts'],
+              desc: 'Loads server-rendered Next.js pages, sends Server Action POSTs, downloads CSV/ZIP/DB exports, and retires any stale legacy service worker via /sw.js.',
+              details: ['HttpOnly, SameSite=Lax session cookie', 'Privacy toggle & Light/Dark theme stored in UI state', 'Responsive down to ~360px']
+            },
+            {
+              id: 'sys-tailscale', x: 40, y: 315, w: 150, h: 82, accent: 'client',
+              title: 'Tailscale Serve', sub: 'myvm.tail276cc3.ts.net', badge: 'TLS Proxy',
+              files: ['lib/httpGuard.ts'],
+              desc: 'Terminates HTTPS on the private tailnet and forwards requests to 127.0.0.1:8787 with X-Forwarded-Host / X-Forwarded-Proto headers.',
+              details: ['No public internet exposure', 'guardRequest() allows localhost, 127.0.0.1, ::1, or *.ts.net (or HISAAB_ALLOWED_HOSTS)', 'Secure cookie flag auto-detects forwarded HTTPS']
+            },
+            {
+              id: 'sys-systemd', x: 260, y: 60, w: 225, h: 66, accent: 'entry',
+              title: 'hisaab.service', sub: 'systemd · Node 26.15.1', badge: 'Process',
+              files: ['scripts/pull-and-deploy-on-linux.bash (untracked)', '/etc/systemd/system/hisaab.service'],
+              desc: 'Runs the built Next.js 16.4.6 app bound strictly to 127.0.0.1:8787. Only Node v26.15.1 is installed (via /home/ujju/.local/opt/node26).',
+              details: ['NEXT_TELEMETRY_DISABLED=1', 'Deploy script: git pull → npm ci → migrate → next build → systemctl restart hisaab', '.next/cache preserved between builds']
+            },
+            {
+              id: 'sys-proxy', x: 260, y: 162, w: 225, h: 82, accent: 'auth',
+              title: 'proxy.ts Gate', sub: 'Host, CSRF & Cookie check', badge: 'Edge Gate',
+              files: ['proxy.ts (61L)', 'lib/httpGuard.ts (122L)', 'lib/auth/redirect.ts (96L)'],
+              desc: 'Runs before every page and API route (except _next/static, _next/image, favicon.ico). Blocks bad hosts with 403, blocks cross-site /api/* calls, and gates unauthenticated traffic (401 for API, 307 /login for pages).',
+              details: ['Checks Host, X-Forwarded-Host, Origin, Sec-Fetch-Site', 'Cache-Control: no-store on blocked/auth responses']
+            },
+            {
+              id: 'sys-next', x: 260, y: 284, w: 225, h: 98, accent: 'entry',
+              title: 'Next.js 16 App', sub: 'RSC Pages · Actions · APIs', badge: 'Server',
+              files: ['app/ (45 files)', 'components/ (64 files)', 'docs/architecture.html', 'next.config.ts'],
+              desc: 'App Router renders React Server Components directly from lib/queries, handles mutations through 19 Server Action modules, serves CSV/ZIP/.db exports and this offline site map from app/api/*.',
+              details: ['serverActions.bodySizeLimit = 30mb (backup restore caps at 25 MB)', 'Local bundled fonts via next/font/google (Funnel Sans / Display)', 'Custom SVG charts — no charting library']
+            },
+            {
+              id: 'sys-db', x: 545, y: 165, w: 225, h: 108, accent: 'db',
+              title: 'SQLite Database', sub: 'data/finance.db (node:sqlite)', badge: 'Storage',
+              files: ['lib/db/connect.ts (382L)', 'lib/db/schema.ts (473L)', 'lib/db/migrations/'],
+              desc: 'Single SQLite file accessed via Drizzle ORM 1.0.0-rc.6 (node-sqlite driver). Holds all 19 tables — owner financial data, profiles, sessions, prices, benchmarks, and broker audit logs.',
+              details: ['PRAGMAs: WAL, foreign_keys=ON, busy_timeout=5000, secure_delete=ON, temp_store=MEMORY, cache_size=-16000', 'DATABASE_PATH env override (default ./data/finance.db)', 'Never committed or queried from tests/dev']
+            },
+            {
+              id: 'sys-backups', x: 545, y: 310, w: 225, h: 86, accent: 'db',
+              title: 'Backups Folder', sub: 'data/backups/finance-*.db', badge: 'VACUUM INTO',
+              files: ['lib/db/connect.ts', 'scripts/backup.ts', 'app/api/backup/route.ts'],
+              desc: 'Atomic snapshots created via VACUUM INTO before migrations, restores, resets, VR imports, and manual backup downloads, then pruned per label.',
+              details: ['Keep limits: 15 manual, 10 pre-migrate, 10 pre-restore, 5 pre-reset, 10 pre-import', 'Restoring checks SQLite header, integrity_check, FK check & skips stale sessions']
+            },
+            {
+              id: 'sys-cache', x: 545, y: 432, w: 225, h: 82, accent: 'data',
+              title: 'Local Disk Cache', sub: '.cache/ (runtime files)', badge: 'Cache',
+              files: ['lib/brokers/dhan/auth.ts', 'lib/brokers/dhan/instrumentCache.ts', 'lib/feeds/upstox.ts'],
+              desc: 'Caches daily instrument lists and short-lived Dhan JWT access tokens (mode 0600, atomic temp-file rename) to avoid redundant downloads and TOTP logins.',
+              details: ['dhan-tokens.json (refresh 30m before expiry)', 'upstox-instruments-YYYY-MM-DD.json', 'Dhan Indian & US scrip CSV caches']
+            },
+            {
+              id: 'sys-scripts', x: 260, y: 432, w: 225, h: 82, accent: 'domain',
+              title: 'CLI Scripts & Env', sub: 'scripts/*.ts · .env', badge: 'Ops',
+              files: ['scripts/auth.ts', 'scripts/backup.ts', 'scripts/migrate.ts', 'scripts/reset.ts', 'scripts/seed.ts'],
+              desc: 'Plain Node 26 type-stripped scripts (using explicit .ts imports) for migrations, backup, reset, password/user recovery, and invented sample seeding.',
+              details: ['.env keys: DATABASE_PATH, HISAAB_ALLOWED_HOSTS, UPSTOX_ANALYTICS_TOKEN, DHAN_ACCOUNTS_JSON', 'Dev preview uses temporary copy of seed DB on 127.0.0.1:3123']
+            },
+            {
+              id: 'sys-worker', x: 260, y: 548, w: 225, h: 78, accent: 'entry',
+              title: 'In-Process Price Worker', sub: 'globalThis.hisaabPriceWorker', badge: 'Async Job',
+              files: ['lib/actions/priceJob.ts (283L)', 'lib/actions/priceJobStore.ts (80L)'],
+              desc: 'Single-process background loop kicked via setImmediate when admin polls status/starts backfill. Persists progress, heartbeat & attempted dates inside the settings table.',
+              details: ['10s heartbeat; checks PID liveness to recover stale locks', 'Processes Upstox → FX → US tickers → daily AMFI loop']
+            },
+            {
+              id: 'ext-amfi', x: 845, y: 58, w: 230, h: 76, accent: 'ext',
+              title: 'AMFI Mutual Funds', sub: 'portal.amfiindia.com', badge: 'Whole-market',
+              files: ['lib/feeds.ts'],
+              desc: 'Public NAVAll.txt (latest) and DownloadNAVHistoryReport_Po.aspx (daily history). Sends zero holding data.',
+              details: ['Detects unpublished HTML pages as FeedNotReadyError', 'Matched locally by ISIN']
+            },
+            {
+              id: 'ext-nse-bse', x: 845, y: 158, w: 230, h: 78, accent: 'ext',
+              title: 'NSE & BSE Bhavcopy', sub: 'nsearchives.nseindia.com · bseindia.com', badge: 'Whole-market',
+              files: ['lib/feeds.ts', 'lib/zip.ts'],
+              desc: 'Daily whole-market equity closing CSV/ZIP files (UDiFF format + legacy fallback). Used when Upstox is not configured.',
+              details: ['NSE zips unpacked via dependency-free lib/zip.ts', 'BSE fills ISINs absent from NSE']
+            },
+            {
+              id: 'ext-yahoo', x: 845, y: 260, w: 230, h: 82, accent: 'ext',
+              title: 'Yahoo Finance', sub: 'query1.finance.yahoo.com', badge: 'Per-ticker',
+              files: ['lib/feeds.ts'],
+              desc: 'JSON daily chart endpoint for: benchmark index closes, USD/INR (INR=X), and held US stock/ETF tickers.',
+              details: ['Uses Mozilla/5.0 User-Agent', 'Note: US ticker names & benchmark symbols are sent in query path']
+            },
+            {
+              id: 'ext-upstox', x: 845, y: 366, w: 230, h: 82, accent: 'ext',
+              title: 'Upstox API v3', sub: 'api.upstox.com · assets.upstox.com', badge: 'Optional Token',
+              files: ['lib/feeds/upstox.ts (340L)'],
+              desc: 'Optional faster Indian stock/ETF prices (LTP batches of 500 + 365-day historical candle chunks) when UPSTOX_ANALYTICS_TOKEN is set.',
+              details: ['Downloads NSE.json.gz / BSE.json.gz for symbol lookup', 'Not listed in AGENTS.md network note (worth updating doc)']
+            },
+            {
+              id: 'ext-dhan', x: 845, y: 472, w: 230, h: 98, accent: 'ext',
+              title: 'Dhan Broker APIs', sub: 'auth.dhan.co · api.dhan.co · *.dhan.co', badge: 'Broker',
+              files: ['lib/brokers/dhan/* (11 files)'],
+              desc: 'TOTP token minting, Indian & US trade/holding sync, margin checks, instrument master CSVs, and live regular/slice/forever/super order placement.',
+              details: ['Configured via DHAN_ACCOUNTS_JSON', 'Retries 401 once after invalidating token; retries GET 429s', 'Also fetches images.dhan.co & api-global-stocks.dhan.co CSVs']
+            }
+          ],
+          edges: [
+            { from: 'sys-browser', to: 'sys-tailscale', label: 'HTTPS' },
+            { from: 'sys-tailscale', to: 'sys-proxy', label: ':8787' },
+            { from: 'sys-systemd', to: 'sys-next', label: 'hosts' },
+            { from: 'sys-proxy', to: 'sys-next', label: 'allowed' },
+            { from: 'sys-next', to: 'sys-db', label: 'Drizzle' },
+            { from: 'sys-next', to: 'sys-backups', label: 'backup/restore' },
+            { from: 'sys-next', to: 'sys-worker', label: 'kick/poll', dashed: true },
+            { from: 'sys-next', to: 'sys-cache', label: 'read/write' },
+            { from: 'sys-scripts', to: 'sys-db', label: 'migrate/seed' },
+            { from: 'sys-scripts', to: 'sys-backups', label: 'VACUUM INTO' },
+            { from: 'sys-worker', to: 'sys-db', label: 'prices + state' },
+            { from: 'sys-worker', to: 'ext-amfi', dashed: true },
+            { from: 'sys-worker', to: 'ext-yahoo', dashed: true },
+            { from: 'sys-worker', to: 'ext-upstox', dashed: true },
+            { from: 'sys-next', to: 'ext-amfi', dashed: true },
+            { from: 'sys-next', to: 'ext-nse-bse', dashed: true },
+            { from: 'sys-next', to: 'ext-yahoo', dashed: true },
+            { from: 'sys-next', to: 'ext-upstox', dashed: true },
+            { from: 'sys-next', to: 'ext-dhan', dashed: true },
+          ]
+        },
+
+        routes: {
+          title: 'Pages & API routes',
+          subtitle: 'Every app/ screen and route handler, grouped by section, wired to the queries/actions powering it.',
+          width: 1180,
+          height: 820,
+          zones: [
+            { x: 20, y: 20, w: 235, h: 775, label: 'Auth, Core & Utility' },
+            { x: 280, y: 20, w: 260, h: 355, label: 'Money Section' },
+            { x: 280, y: 400, w: 260, h: 395, label: 'Investments Section' },
+            { x: 565, y: 20, w: 280, h: 495, label: 'API Routes (app/api/*)' },
+            { x: 565, y: 540, w: 280, h: 255, label: 'Shared Shell & Drawers' },
+            { x: 870, y: 20, w: 290, h: 775, label: 'Data & Action Hubs' },
+          ],
+          nodes: [
+            { id: 'rt-setup', x: 38, y: 56, w: 200, h: 52, accent: 'auth', title: '/setup', sub: 'First-user setup', badge: 'Public', files: ['app/setup/page.tsx (28L)'], desc: 'Creates the initial admin account when no users exist yet; otherwise redirects to /login.', details: ['Calls lib/auth/session & AuthForm'] },
+            { id: 'rt-login', x: 38, y: 120, w: 200, h: 52, accent: 'auth', title: '/login', sub: 'Sign in', badge: 'Public', files: ['app/login/page.tsx (36L)'], desc: 'Validates username/password with rate limiting and sets the HttpOnly session cookie.', details: ['Uses lib/auth/redirect for safe next= path'] },
+            { id: 'rt-noprofile', x: 38, y: 184, w: 200, h: 52, accent: 'auth', title: '/no-profile', sub: 'Unassigned user screen', badge: 'Auth', files: ['app/no-profile/page.tsx (41L)'], desc: 'Shown when a signed-in user has zero assigned household profiles; lets them sign out.', details: ['Uses lib/actions/auth'] },
+            { id: 'rt-home', x: 38, y: 256, w: 200, h: 64, accent: 'entry', title: '/ (Dashboard)', sub: 'Net worth · Month · Attention', badge: 'Page', files: ['app/page.tsx (428L)', 'app/_dashboard/NetWorthCard.tsx', 'app/_dashboard/MonthSoFarCard.tsx'], desc: 'Main overview showing net worth series, liquidity, grouped accounts, month-so-far pace, budgets, and attention strip.', details: ['Reads budgets, investments, money, settings'] },
+            { id: 'rt-family', x: 38, y: 336, w: 200, h: 56, accent: 'entry', title: '/family', sub: 'Household rollup', badge: 'Page', files: ['app/family/page.tsx (117L)'], desc: 'Aggregates balances and portfolio totals across profiles the current user can view.', details: ['Reads lib/queries/family & money', 'Supports /api/export/family'] },
+            { id: 'rt-reports', x: 38, y: 408, w: 200, h: 56, accent: 'entry', title: '/reports', sub: 'Trends & category breakdown', badge: 'Page', files: ['app/reports/page.tsx (240L)'], desc: 'Monthly income/expense/savings bar charts and drill-down category tables.', details: ['Reads lib/queries/reports & money'] },
+            { id: 'rt-settings', x: 38, y: 480, w: 200, h: 62, accent: 'entry', title: '/settings', sub: 'Users · Profiles · Prices · Backup', badge: 'Page', files: ['app/settings/page.tsx (323L)'], desc: 'Manages profile settings, users/memberships, benchmarks, automatic price feeds, backfill job, Upstox/Dhan status, and backup/restore.', details: ['Checks isUpstoxConfigured() & Dhan sync status'] },
+            { id: 'rt-sitemap', x: 38, y: 558, w: 200, h: 54, accent: 'domain', title: '/site-map', sub: 'Interactive architecture map', badge: 'Page', files: ['app/site-map/page.tsx', 'app/site-map/page.module.css'], desc: 'Zero-client-JS Server Component that embeds /api/site-map in an iframe with a full-screen link.', details: ['Auth-gated via requirePageSession()', 'Zero bundle impact on other tabs'] },
+            { id: 'rt-devui', x: 38, y: 628, w: 200, h: 50, accent: 'domain', title: '/dev/ui', sub: 'Design system showcase', badge: 'Dev', files: ['app/dev/ui/page.tsx (30L)', 'Showcase.tsx', 'Interactive.tsx'], desc: 'Dev-only component gallery using invented sample fixtures (404 in production).', details: ['Helps inspect CSS tokens & states'] },
+            { id: 'rt-sw', x: 38, y: 694, w: 200, h: 50, accent: 'domain', title: '/sw.js', sub: 'Retires legacy worker', badge: 'Route', files: ['app/sw.js/route.ts (21L)'], desc: 'Serves a tiny self-unregistering script that deletes old Cache Storage entries. Hisaab uses no service worker.', details: ['Cache-Control: no-store'] },
+
+            { id: 'rt-money-tx', x: 298, y: 62, w: 224, h: 60, accent: 'entry', title: '/money', sub: 'Transactions ledger', badge: 'Tab', files: ['app/money/page.tsx (233L)', 'app/money/layout.tsx (53L)', 'app/money/stats.ts'], desc: 'Filterable, sortable cashflow ledger with transfer & investment links and add/edit drawer.', details: ['Shared layout provides TransactionDrawer & MONEY_TABS'] },
+            { id: 'rt-money-budgets', x: 298, y: 140, w: 224, h: 56, accent: 'entry', title: '/money/budgets', sub: 'Monthly category limits', badge: 'Tab', files: ['app/money/budgets/page.tsx (37L)'], desc: 'Month picker + budget bars with carry-forward start_month rules and undoable saves.', details: ['Uses lib/queries/budgets'] },
+            { id: 'rt-money-accts', x: 298, y: 214, w: 224, h: 56, accent: 'entry', title: '/money/accounts', sub: 'Bank, card, cash, wallet', badge: 'Tab', files: ['app/money/accounts/page.tsx (48L)'], desc: 'Manage INR/USD accounts, opening balance/date, card due day, ordering, and archive.', details: ['Uses AccountsTable → actions/accounts'] },
+            { id: 'rt-money-cats', x: 298, y: 288, w: 224, h: 56, accent: 'entry', title: '/money/categories', sub: 'Income & expense tags', badge: 'Tab', files: ['app/money/categories/page.tsx (49L)'], desc: 'Create, reorder, recolor, merge/reassign, and archive profile categories.', details: ['Uses CategoriesTables → actions/categories'] },
+
+            { id: 'rt-inv-over', x: 298, y: 440, w: 224, h: 54, accent: 'entry', title: '/investments', sub: 'Holdings overview', badge: 'Tab', files: ['app/investments/(tabs)/page.tsx', 'layout.tsx (82L)', 'HoldingsTables.tsx'], desc: 'Live portfolio valuation, allocation, XIRR, gain/loss tiles, and sortable holdings tables.', details: ['Shared layout runs Prices updater & InvestmentDrawer'] },
+            { id: 'rt-inv-perf', x: 298, y: 504, w: 224, h: 50, accent: 'entry', title: '/investments/performance', sub: 'TWR / XIRR vs benchmarks', badge: 'Tab', files: ['app/investments/(tabs)/performance/page.tsx'], desc: 'Interactive portfolio performance chart with benchmark comparisons.', details: ['Triggers BenchmarkFill when history is missing'] },
+            { id: 'rt-inv-tx', x: 298, y: 564, w: 224, h: 50, accent: 'entry', title: '/investments/transactions', sub: 'Buy / sell / dividend log', badge: 'Tab', files: ['app/investments/(tabs)/transactions/page.tsx (152L)'], desc: 'Full investment transaction log with filters, linked cash account info, and editing.', details: ['Covers intraday, splits, USD fx fields, Dhan source'] },
+            { id: 'rt-inv-cg', x: 298, y: 624, w: 224, h: 50, accent: 'entry', title: '/investments/capital-gains', sub: 'FY realized gains (FIFO)', badge: 'Tab', files: ['app/investments/(tabs)/capital-gains/page.tsx (194L)'], desc: 'Indian FY capital gains report grouped by tax category (listed equity, debt MF, gold, foreign, F&O).', details: ['Powered by 1,301-line lib/domain/capitalGains.ts'] },
+            { id: 'rt-inv-orders', x: 298, y: 684, w: 224, h: 46, accent: 'ext', title: '/investments/orders', sub: 'Live Dhan order book', badge: 'Tab', files: ['app/investments/(tabs)/orders/page.tsx (41L)'], desc: 'Owner/admin-only trading panel: funds, static IP, regular/slice/forever/super orders, margin preview & audit log.', details: ['Calls lib/actions/dhanOrders'] },
+            { id: 'rt-inv-detail', x: 298, y: 740, w: 108, h: 42, accent: 'entry', title: '/[assetId]', sub: 'Asset page', badge: 'Page', files: ['app/investments/[assetId]/page.tsx (221L)'], desc: 'Single-asset chart, holding stats, price history, manual valuation, and transactions.', details: ['Supports FD, manual, and unit-based assets'] },
+            { id: 'rt-inv-import', x: 414, y: 740, w: 108, h: 42, accent: 'ext', title: '/import', sub: 'VR + Dhan', badge: 'Page', files: ['app/investments/import/page.tsx (83L)'], desc: 'Value Research .xls importer and Dhan EOD/live trade sync preview & commit panel.', details: ['Also shows Upstox backfill status'] },
+
+            { id: 'api-backup', x: 584, y: 56, w: 242, h: 50, accent: 'db', title: 'POST /api/backup', sub: 'Save & download .db copy', badge: 'Admin API', files: ['app/api/backup/route.ts (34L)'], desc: 'Rate-limited (10s) VACUUM INTO backup that saves under data/backups and streams the SQLite file.', details: ['Admin-only + proxy.ts cross-site block'] },
+            { id: 'api-sitemap', x: 584, y: 116, w: 242, h: 50, accent: 'domain', title: 'GET /api/site-map', sub: 'Serves docs/architecture.html', badge: 'Auth API', files: ['app/api/site-map/route.ts', 'docs/architecture.html'], desc: 'Reads docs/architecture.html lazily on demand so it stays offline, single-source, and adds zero bundle weight.', details: ['requireAuth() + Cache-Control: no-store + nosniff'] },
+            { id: 'api-exp-all', x: 584, y: 176, w: 242, h: 46, accent: 'data', title: 'GET /api/export/all', sub: 'ZIP archive of CSVs', badge: 'API', files: ['app/api/export/all/route.ts (34L)'], desc: 'Bundles every export CSV into a single ZIP using dependency-free lib/zip.ts.', details: ['Auth + same-origin guarded'] },
+            { id: 'api-exp-money', x: 584, y: 232, w: 242, h: 46, accent: 'data', title: 'GET /api/export/transactions', sub: 'Money ledger CSV', badge: 'API', files: ['app/api/export/transactions/route.ts (32L)'], desc: 'Exports filtered transactions via lib/csv.ts.', details: ['Uses lib/queries/money'] },
+            { id: 'api-exp-rep', x: 584, y: 288, w: 242, h: 46, accent: 'data', title: 'GET /api/export/report', sub: 'Report CSV', badge: 'API', files: ['app/api/export/report/route.ts (29L)'], desc: 'Exports monthly report summary CSV.', details: ['Uses lib/queries/reports'] },
+            { id: 'api-exp-fam', x: 584, y: 344, w: 242, h: 46, accent: 'data', title: 'GET /api/export/family', sub: 'Household rollup CSV', badge: 'API', files: ['app/api/export/family/route.ts (82L)'], desc: 'Exports cross-profile summary for accessible profiles.', details: ['Uses lib/queries/family'] },
+            { id: 'api-exp-inv', x: 584, y: 400, w: 242, h: 66, accent: 'data', title: 'GET /api/export/investments*', sub: 'holdings · txns · perf · gains', badge: '4 APIs', files: ['app/api/export/investments/route.ts (41L)', 'investment-transactions/route.ts (38L)', 'performance/route.ts (63L)', 'capital-gains/route.ts (44L)'], desc: 'Four separate CSV export endpoints for holdings, investment transactions, performance series, and capital gains.', details: ['All share lib/auth/session + lib/csv.ts'] },
+
+            { id: 'sh-topbar', x: 584, y: 576, w: 242, h: 58, accent: 'client', title: 'TopBar & Shell', sub: '6 nav tabs · Profile · Theme', badge: 'Layout', files: ['app/layout.tsx (87L)', 'components/TopBar/TopBar.tsx', 'app/nav.ts'], desc: 'Global header with Dashboard, Money, Investments, Reports, Settings, and Site map tabs, profile switcher, privacy blur, and theme toggle.', details: ['Calls actions/auth & actions/profiles'] },
+            { id: 'sh-drawers', x: 584, y: 650, w: 242, h: 58, accent: 'client', title: 'Drawers & Forms', sub: 'Txn · Asset · Inv · useActionForm', badge: 'UI Kit', files: ['components/TransactionDrawer/*', 'components/InvestmentDrawer/*', 'components/Field/useActionForm.tsx'], desc: 'Focus-trapped modal drawers for creating/editing cash and investment transactions plus assets, sharing useActionForm.', details: ['Returns focus on close; toast with undo link'] },
+            { id: 'sh-charts', x: 584, y: 722, w: 242, h: 54, accent: 'client', title: 'Charts & DataTable', sub: 'Line · Bar · Donut · Pace · Return', badge: 'UI Kit', files: ['components/charts/* (10 files)', 'components/DataTable/*'], desc: 'Custom responsive SVG charts (ResizeObserver + hover tips + drag range) and sortable accessible tables.', details: ['Zero external chart libraries'] },
+
+            { id: 'hub-money', x: 890, y: 120, w: 250, h: 80, accent: 'data', title: 'Money Queries & Actions', sub: 'money · budgets · reports · family', badge: 'Server', files: ['lib/queries/{money,budgets,reports,family}.ts', 'lib/actions/{accounts,categories,budgets,transactions}.ts'], desc: 'Handles balances, transactions, cross-currency transfers, monthly budgets, reports, and household rollups.', details: ['Revalidates /, /money, /reports, /family'] },
+            { id: 'hub-inv', x: 890, y: 280, w: 250, h: 90, accent: 'data', title: 'Investment Queries & Actions', sub: 'portfolio · returns · gains · prices', badge: 'Server', files: ['lib/queries/{investments,capitalGains,benchmarks,imports}.ts', 'lib/actions/{investments,imports,prices,priceJob,benchmarks}.ts'], desc: 'Valuations, holdings, XIRR/TWR, FIFO capital gains, VR .xls imports, price jobs, and benchmark history.', details: ['Revalidates /investments layout, /money, /'] },
+            { id: 'hub-broker', x: 890, y: 460, w: 250, h: 78, accent: 'ext', title: 'Dhan Sync & Orders Actions', sub: 'dhanSync.ts · dhanOrders.ts', badge: 'Broker', files: ['lib/actions/dhanSync.ts (1,078L)', 'lib/actions/dhanOrders.ts (604L)'], desc: 'Trade preview/commit/reconcile (Indian + US + F&O) and live order book/place/modify/cancel.', details: ['Uses lib/brokers/dhan/*'] },
+            { id: 'hub-admin', x: 890, y: 615, w: 250, h: 80, accent: 'auth', title: 'Auth, Users & Settings', sub: 'session · profiles · settings · db', badge: 'Admin', files: ['lib/auth/* (6 files)', 'lib/queries/{profiles,settings}.ts', 'lib/actions/{auth,users,profiles,settings}.ts'], desc: 'Authentication, RBAC (admin/member + owner/editor/viewer), profile switching, settings, and backup/restore.', details: ['Uses scrypt password hashing & SHA-256 session hashes'] },
+          ],
+          edges: [
+            { from: 'rt-setup', to: 'hub-admin' },
+            { from: 'rt-login', to: 'hub-admin' },
+            { from: 'rt-noprofile', to: 'hub-admin' },
+            { from: 'rt-home', to: 'hub-money' },
+            { from: 'rt-home', to: 'hub-inv' },
+            { from: 'rt-family', to: 'hub-money' },
+            { from: 'rt-reports', to: 'hub-money' },
+            { from: 'rt-reports', to: 'sh-charts' },
+            { from: 'rt-settings', to: 'hub-admin' },
+            { from: 'rt-settings', to: 'hub-inv' },
+            { from: 'rt-settings', to: 'hub-broker', dashed: true },
+            { from: 'rt-sitemap', to: 'api-sitemap' },
+            { from: 'rt-sitemap', to: 'hub-admin' },
+            { from: 'api-sitemap', to: 'hub-admin' },
+            { from: 'rt-money-tx', to: 'hub-money' },
+            { from: 'rt-money-budgets', to: 'hub-money' },
+            { from: 'rt-money-accts', to: 'hub-money' },
+            { from: 'rt-money-cats', to: 'hub-money' },
+            { from: 'rt-inv-over', to: 'hub-inv' },
+            { from: 'rt-inv-over', to: 'sh-charts' },
+            { from: 'rt-inv-perf', to: 'hub-inv' },
+            { from: 'rt-inv-perf', to: 'sh-charts' },
+            { from: 'rt-inv-tx', to: 'hub-inv' },
+            { from: 'rt-inv-cg', to: 'hub-inv' },
+            { from: 'rt-inv-detail', to: 'hub-inv' },
+            { from: 'rt-inv-orders', to: 'hub-broker' },
+            { from: 'rt-inv-import', to: 'hub-inv' },
+            { from: 'rt-inv-import', to: 'hub-broker' },
+            { from: 'api-backup', to: 'hub-admin' },
+            { from: 'api-exp-all', to: 'hub-admin' },
+            { from: 'api-exp-money', to: 'hub-money' },
+            { from: 'api-exp-rep', to: 'hub-money' },
+            { from: 'api-exp-fam', to: 'hub-money' },
+            { from: 'api-exp-inv', to: 'hub-inv' },
+            { from: 'sh-topbar', to: 'hub-admin' },
+            { from: 'sh-drawers', to: 'hub-money' },
+            { from: 'sh-drawers', to: 'hub-inv' },
+          ]
+        },
+
+        flow: {
+          title: 'Request & data flow',
+          subtitle: 'Left-to-right module layers: every mutation validates with Zod, enforces auth/RBAC, runs pure domain math, then writes inside a SQLite transaction.',
+          width: 1180,
+          height: 670,
+          zones: [
+            { x: 16, y: 20, w: 170, h: 630, label: '1. Entry' },
+            { x: 206, y: 20, w: 185, h: 630, label: '2. Security Gate' },
+            { x: 411, y: 20, w: 205, h: 630, label: '3. Actions & APIs' },
+            { x: 636, y: 20, w: 185, h: 630, label: '4. Read & Math' },
+            { x: 841, y: 20, w: 175, h: 630, label: '5. DB & Utils' },
+            { x: 1036, y: 20, w: 128, h: 630, label: '6. I/O' },
+          ],
+          nodes: [
+            { id: 'fl-ui', x: 30, y: 120, w: 142, h: 90, accent: 'client', title: 'Client Components', sub: 'components/* + Forms', badge: 'Browser', files: ['components/Field/useActionForm.tsx', 'components/Prices/Prices.tsx', 'components/Investments/*'], desc: 'Submits Server Actions via useActionForm, displays validation errors, toasts + undo tokens, and triggers background price refreshes.', details: ['Never imports lib/db', 'Uses CSS variables from styles/tokens.css only'] },
+            { id: 'fl-rsc', x: 30, y: 290, w: 142, h: 86, accent: 'client', title: 'Server Pages', sub: 'app/**/page.tsx', badge: 'RSC', files: ['app/**/page.tsx', 'app/**/layout.tsx'], desc: 'Calls requireProfilePage() and reads view models directly from lib/queries/*. Zero client fetch waterfalls on initial render.', details: ['Uses React cache() for getSession() per request'] },
+            { id: 'fl-dl', x: 30, y: 455, w: 142, h: 74, accent: 'client', title: 'Direct Downloads', sub: 'CSV · ZIP · .db · HTML', badge: 'HTTP GET', files: ['app/api/backup/route.ts', 'app/api/export/*/route.ts', 'app/api/site-map/route.ts'], desc: 'Browser fetches export/backup/site-map links directly; same-origin & cookie checks run in proxy.ts + route handlers.', details: ['Returns Cache-Control: no-store'] },
+
+            { id: 'fl-proxy', x: 222, y: 120, w: 153, h: 84, accent: 'auth', title: 'proxy.ts', sub: 'Host + Origin + Cookie', badge: 'Gate', files: ['proxy.ts', 'lib/httpGuard.ts', 'lib/auth/redirect.ts'], desc: 'First check on every request: validates Host/X-Forwarded-Host, rejects cross-site /api/* requests, and checks presence of session cookie.', details: ['Returns 403 / 401 / 307 /login'] },
+            { id: 'fl-session', x: 222, y: 270, w: 153, h: 98, accent: 'auth', title: 'lib/auth/session.ts', sub: 'guardAuth / Admin / Profile', badge: 'RBAC', files: ['lib/auth/session.ts (205L)', 'lib/auth/store.ts (369L)'], desc: 'Hashes cookie token (SHA-256), loads user + active profile from SQLite sessions, and checks write permission (owner/editor vs viewer, admin vs member).', details: ['Action wrappers return standard ActionFailure on AuthError'] },
+            { id: 'fl-crypto', x: 222, y: 430, w: 153, h: 80, accent: 'auth', title: 'Auth Helpers', sub: 'password · rateLimit', badge: 'Crypto', files: ['lib/auth/password.ts', 'lib/auth/rateLimit.ts', 'lib/auth/tokens.ts'], desc: 'Uses node:crypto scrypt for password hashing, timing-safe comparison, random opaque session tokens, and login attempt throttling.', details: ['Zero external auth dependencies'] },
+
+            { id: 'fl-val', x: 428, y: 72, w: 171, h: 74, accent: 'domain', title: 'lib/validation/*', sub: 'Zod v4 schemas', badge: '3 files', files: ['lib/validation/money.ts (158L)', 'investments.ts (213L)', 'family.ts (36L)'], desc: 'Validates every Server Action input (IDs, ISO dates, paise conversion, decimals, cross-field rules) and shapes ActionResult / fieldErrors.', details: ['407 lines total'] },
+            { id: 'fl-act-core', x: 428, y: 172, w: 171, h: 86, accent: 'entry', title: 'Core Money Actions', sub: 'txns · accts · budgets', badge: '4 files', files: ['lib/actions/transactions.ts', 'accounts.ts', 'budgets.ts', 'categories.ts'], desc: 'Transactional CRUD with undo snapshots (lib/undo.ts) and revalidatePath() across affected routes.', details: ['Enforces profileId ownership on every row'] },
+            { id: 'fl-act-inv', x: 428, y: 284, w: 171, h: 98, accent: 'entry', title: 'Inv / Price Actions', sub: 'inv · imports · prices · bench', badge: '9 files', files: ['investments.ts', 'imports.ts', 'applyImport.ts', 'prices.ts', 'priceDownloads.ts', 'priceJob.ts', 'priceJobStore.ts', 'applyPrices.ts', 'benchmarks.ts'], desc: 'Investment CRUD, batched 200-row price inserts, Value Research imports (with pre-import backup), benchmark fills, and background daily backfill.', details: ['Revalidates /investments layout, /money, /settings, /'] },
+            { id: 'fl-act-dhan', x: 428, y: 408, w: 171, h: 82, accent: 'ext', title: 'Broker Actions', sub: 'dhanSync · dhanOrders', badge: '2 files', files: ['lib/actions/dhanSync.ts (1,078L)', 'lib/actions/dhanOrders.ts (604L)'], desc: 'Reconciles/imports Dhan Indian + US + F&O trades with oversell & dedup guards; executes owner/admin-only live orders and audits them.', details: ['Calls lib/brokers/dhan/*'] },
+            { id: 'fl-act-adm', x: 428, y: 516, w: 171, h: 82, accent: 'auth', title: 'Auth / Admin Actions', sub: 'auth · users · profiles · settings', badge: '4 files', files: ['lib/actions/auth.ts', 'users.ts', 'profiles.ts', 'settings.ts'], desc: 'Login/logout/setup, user & membership management, profile switching, preferences, DB restore, and wipe/reset.', details: ['Backup restore runs integrity + FK checks'] },
+
+            { id: 'fl-queries', x: 652, y: 120, w: 153, h: 122, accent: 'data', title: 'lib/queries/*', sub: '10 read modules (2,488L)', badge: 'Queries', files: ['money.ts (541L)', 'investments.ts (535L)', 'family.ts (430L)', 'reports.ts', 'capitalGains.ts', 'imports.ts', 'budgets.ts', 'benchmarks.ts', 'profiles.ts', 'settings.ts'], desc: 'Preloads profile rows efficiently and passes them into pure domain functions. Risk note: reports.ts currently sums SQL transactions.amount without converting USD rows to INR.', details: ['Server-only DB reads'] },
+            { id: 'fl-dom-money', x: 652, y: 274, w: 153, h: 102, accent: 'domain', title: 'Domain: Money & Dates', sub: 'paise · fx · balances · budgets', badge: 'Pure math', files: ['dates.ts (215L)', 'money.ts (64L)', 'fx.ts (185L)', 'balances.ts (70L)', 'budgets.ts (87L)', 'format.ts (210L)', 'attention.ts (180L)'], desc: 'Pure TypeScript math with zero DB/network access. Branch-free Gregorian date arithmetic and binary-search FX lookup.', details: ['Tested in tests/{dates,fx,money,balances,budgets,format}.test.ts'] },
+            { id: 'fl-dom-inv', x: 652, y: 406, w: 153, h: 122, accent: 'domain', title: 'Domain: Portfolio Math', sub: 'holdings · XIRR · FIFO gains', badge: 'Pure math', files: ['capitalGains.ts (1,301L)', 'performance.ts (395L)', 'priceFeeds.ts (318L)', 'returns.ts (280L)', 'portfolio.ts (279L)', 'holdings.ts (234L)', 'valueResearch.ts (209L)', 'assets.ts', 'valuation.ts', 'xirr.ts', 'benchmarks.ts'], desc: 'decimal.js unit/price math, incremental portfolio cursors, fdValue fast path, XIRR Newton solver, Indian FY FIFO capital gains, and AMFI/NSE/Yahoo parsers.', details: ['18 files total across lib/domain/'] },
+
+            { id: 'fl-db', x: 856, y: 120, w: 145, h: 112, accent: 'db', title: 'lib/db/*', sub: 'client · connect · schema', badge: '5 files', files: ['lib/db/client.ts', 'connect.ts (382L)', 'schema.ts (473L)', 'defaults.ts', 'transaction.ts'], desc: 'Wraps node:sqlite DatabaseSync with Drizzle 1.0.0-rc.6, enforces WAL/FK/memory pragmas, auto-backs up & runs migrations.', details: ['951 lines excl. migration snapshots'] },
+            { id: 'fl-dhan-lib', x: 856, y: 266, w: 145, h: 96, accent: 'ext', title: 'lib/brokers/dhan/*', sub: 'auth · totp · client · mapper', badge: '11 files', files: ['client.ts', 'orders.ts', 'orderSchemas.ts', 'mapper.ts (609L)', 'auth.ts', 'totp.ts', 'config.ts', 'assetResolver.ts', 'instrumentCache.ts', 'instruments.ts', 'usTrades.ts'], desc: 'Encapsulates Dhan REST protocol, TOTP token minting, Indian/US scrip CSV caching, order Zod builders, and trade mapping.', details: ['2,684 lines total'] },
+            { id: 'fl-feeds', x: 856, y: 394, w: 145, h: 86, accent: 'ext', title: 'lib/feeds*', sub: 'AMFI · NSE · BSE · Yahoo · Upstox', badge: '2 files', files: ['lib/feeds.ts (339L)', 'lib/feeds/upstox.ts (340L)'], desc: 'HTTP clients with 20s timeouts, byte caps (lib/byteLimit.ts), and unzip support (lib/zip.ts).', details: ['Returns parsed maps or typed FeedError/UpstoxError'] },
+            { id: 'fl-utils', x: 856, y: 508, w: 145, h: 90, accent: 'domain', title: 'No-Dep Utilities', sub: 'csv · xls · zip · undo · bytes', badge: '5 files', files: ['lib/csv.ts (21L)', 'lib/xls.ts (274L)', 'lib/zip.ts (87L)', 'lib/undo.ts (34L)', 'lib/byteLimit.ts (27L)'], desc: 'Hand-rolled dependency-free parsers & writers: CSV export, BIFF/XLS reader for Value Research, ZIP pack/unpack, undo stack, stream byte guard.', details: ['Keeps runtime dependencies at just 7 packages'] },
+
+            { id: 'fl-sqlite', x: 1048, y: 140, w: 104, h: 88, accent: 'db', title: 'finance.db', sub: '19 tables', badge: 'SQLite', files: ['data/finance.db', 'data/backups/'], desc: 'Single-file database plus WAL and rolling backup snapshots.', details: ['Never open or copy real DB in dev/test'] },
+            { id: 'fl-cache', x: 1048, y: 276, w: 104, h: 76, accent: 'data', title: '.cache/', sub: 'tokens + CSVs', badge: 'Disk', files: ['.cache/dhan-tokens.json', '.cache/upstox-instruments-*.json'], desc: 'Ephemeral disk cache for broker JWTs and daily instrument maps.', details: ['Mode 0600 for tokens'] },
+            { id: 'fl-net', x: 1048, y: 398, w: 104, h: 84, accent: 'ext', title: 'HTTPS APIs', sub: '5 providers', badge: 'Network', files: ['lib/feeds.ts', 'lib/feeds/upstox.ts', 'lib/brokers/dhan/*'], desc: 'AMFI, NSE, BSE, Yahoo Finance, Upstox, and Dhan HTTPS endpoints.', details: ['All use AbortSignal.timeout()'] },
+          ],
+          edges: [
+            { from: 'fl-ui', to: 'fl-proxy' },
+            { from: 'fl-rsc', to: 'fl-proxy' },
+            { from: 'fl-dl', to: 'fl-proxy' },
+            { from: 'fl-proxy', to: 'fl-session' },
+            { from: 'fl-session', to: 'fl-crypto' },
+            { from: 'fl-session', to: 'fl-act-core' },
+            { from: 'fl-session', to: 'fl-act-inv' },
+            { from: 'fl-session', to: 'fl-act-dhan' },
+            { from: 'fl-session', to: 'fl-act-adm' },
+            { from: 'fl-session', to: 'fl-queries' },
+            { from: 'fl-val', to: 'fl-act-core' },
+            { from: 'fl-val', to: 'fl-act-inv' },
+            { from: 'fl-val', to: 'fl-act-dhan' },
+            { from: 'fl-val', to: 'fl-act-adm' },
+            { from: 'fl-act-core', to: 'fl-dom-money' },
+            { from: 'fl-act-core', to: 'fl-db' },
+            { from: 'fl-act-core', to: 'fl-utils' },
+            { from: 'fl-act-inv', to: 'fl-queries' },
+            { from: 'fl-act-inv', to: 'fl-dom-inv' },
+            { from: 'fl-act-inv', to: 'fl-feeds' },
+            { from: 'fl-act-inv', to: 'fl-db' },
+            { from: 'fl-act-inv', to: 'fl-utils' },
+            { from: 'fl-act-dhan', to: 'fl-dhan-lib' },
+            { from: 'fl-act-dhan', to: 'fl-dom-inv' },
+            { from: 'fl-act-dhan', to: 'fl-feeds' },
+            { from: 'fl-act-dhan', to: 'fl-db' },
+            { from: 'fl-act-adm', to: 'fl-crypto' },
+            { from: 'fl-act-adm', to: 'fl-db' },
+            { from: 'fl-queries', to: 'fl-dom-money' },
+            { from: 'fl-queries', to: 'fl-dom-inv' },
+            { from: 'fl-queries', to: 'fl-db' },
+            { from: 'fl-dom-inv', to: 'fl-utils' },
+            { from: 'fl-dhan-lib', to: 'fl-db' },
+            { from: 'fl-dhan-lib', to: 'fl-cache' },
+            { from: 'fl-dhan-lib', to: 'fl-net', dashed: true },
+            { from: 'fl-feeds', to: 'fl-utils' },
+            { from: 'fl-feeds', to: 'fl-cache' },
+            { from: 'fl-feeds', to: 'fl-net', dashed: true },
+            { from: 'fl-db', to: 'fl-sqlite' },
+          ]
+        },
+
+        erd: {
+          title: 'Database schema — all 19 SQLite tables',
+          subtitle: 'Every table and foreign key from lib/db/schema.ts. Parent → child arrows show references; click a table for keys, constraints, and writers.',
+          width: 1200,
+          height: 820,
+          zones: [
+            { x: 20, y: 20, w: 300, h: 480, label: 'Auth, Profiles & Settings (6)' },
+            { x: 20, y: 525, w: 300, h: 270, label: 'Broker Audit (2)' },
+            { x: 350, y: 20, w: 390, h: 400, label: 'Money (4)' },
+            { x: 350, y: 445, w: 390, h: 350, label: 'Investments (3)' },
+            { x: 770, y: 20, w: 410, h: 775, label: 'Market Prices, FX & Benchmarks (4)' },
+          ],
+          nodes: [
+            { id: 'tb-users', x: 40, y: 56, w: 260, h: 66, accent: 'auth', title: 'users', sub: 'PK id · UNIQUE username · role', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Login accounts (admin | member) with scrypt password_hash and is_active flag.', details: ['Writers: actions/auth, actions/users, scripts/auth', 'Readers: lib/auth/store, queries/profiles'] },
+            { id: 'tb-profiles', x: 40, y: 146, w: 260, h: 66, accent: 'auth', title: 'profiles', sub: 'PK id · name · is_default · archived', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Tenant/owner boundary inside the household. Nearly every financial table scopes by profile_id.', details: ['Default profile id=1 created by ensureDefaults()', 'Writers: actions/auth, profiles, users'] },
+            { id: 'tb-pmem', x: 40, y: 236, w: 260, h: 60, accent: 'auth', title: 'profile_members', sub: 'PK (profile_id, user_id) · role', badge: 'Join', files: ['lib/db/schema.ts'], desc: 'Maps users to profiles with role: owner | editor | viewer. ON DELETE CASCADE from both users & profiles.', details: ['Index: profile_members_user'] },
+            { id: 'tb-sessions', x: 40, y: 318, w: 260, h: 66, accent: 'auth', title: 'sessions', sub: 'PK token_hash · FK user_id · active_profile_id', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Active login sessions (SHA-256 hashed tokens). Never restored from backups so stolen cookies stay dead.', details: ['user_id CASCADE · active_profile_id SET NULL', 'Indexes: sessions_user, sessions_expires'] },
+            { id: 'tb-pset', x: 40, y: 406, w: 126, h: 68, accent: 'auth', title: 'profile_settings', sub: 'PK (profile_id, key)', badge: 'KV', files: ['lib/db/schema.ts'], desc: 'Per-profile preferences (key/value). Cascades on profile delete.', details: ['Writers: actions/settings'] },
+            { id: 'tb-settings', x: 176, y: 406, w: 124, h: 68, accent: 'auth', title: 'settings', sub: 'PK key · value', badge: 'Global KV', files: ['lib/db/schema.ts'], desc: 'Global app settings: auto_prices, price_update, price_job state, absent prices & no-market-file date lists.', details: ['Writers: actions/prices, priceJob, priceJobStore'] },
+
+            { id: 'tb-bsync', x: 40, y: 565, w: 260, h: 86, accent: 'ext', title: 'broker_sync_runs', sub: 'PK id · FK profile_id · account_key · mode', badge: 'Audit', files: ['lib/db/schema.ts'], desc: 'Logs each Dhan EOD/live sync window, counts (imported/updated/skipped/assetsCreated), warnings_json, and status.', details: ['profile_id CASCADE', 'Index: (account_key, ran_at)', 'Used to calculate default fromDate for next sync'] },
+            { id: 'tb-bord', x: 40, y: 678, w: 260, h: 90, accent: 'ext', title: 'broker_orders', sub: 'PK id · FK profile_id · FK user_id · order_kind', badge: 'Audit', files: ['lib/db/schema.ts'], desc: 'Full request/response audit log for every Dhan place/modify/cancel action (regular, slice, forever, super).', details: ['profile_id CASCADE · user_id SET NULL', 'Indexes: (profile_id, created_at), (account_key, created_at)'] },
+
+            { id: 'tb-accts', x: 374, y: 58, w: 342, h: 74, accent: 'data', title: 'accounts', sub: 'PK id · FK profile_id · currency (INR|USD) · due_day', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Bank, card, cash, wallet, or other accounts with opening_balance (paise or cents), opening_date, and card due_day.', details: ['UNIQUE (profile_id, name)', 'Writers: actions/accounts, applyImport, dhanSync'] },
+            { id: 'tb-cats', x: 374, y: 158, w: 342, h: 66, accent: 'data', title: 'categories', sub: 'PK id · FK profile_id · kind (income|expense) · color', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Per-profile income/expense categories. Default set seeded when a profile is created.', details: ['UNIQUE (profile_id, name, kind)', 'Writers: actions/categories'] },
+            { id: 'tb-txns', x: 374, y: 248, w: 342, h: 88, accent: 'data', title: 'transactions', sub: 'PK id · amount>0 · to_amount · fx_rate · FKs', badge: 'Core', files: ['lib/db/schema.ts'], desc: 'All cashflows (income, expense, transfer) with strict SQL CHECK constraints ensuring valid shapes and positive amount.', details: ['Links optionally to investment_transactions (ON DELETE CASCADE)', 'Supports cross-currency transfers via to_amount + fx_rate', '5 indexes incl. (profile_id, date), (account_id, date)'] },
+            { id: 'tb-budgets', x: 374, y: 350, w: 342, h: 54, accent: 'data', title: 'budgets', sub: 'PK id · FK category_id · start_month · amount', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Monthly spending limits in paise; effective from start_month forward until overridden.', details: ['UNIQUE (category_id, start_month)'] },
+
+            { id: 'tb-assets', x: 374, y: 486, w: 342, h: 90, accent: 'domain', title: 'assets', sub: 'PK id · type · asset_class · tax_category · currency', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Holdings across mutual_fund, stock, etf, gold, fixed_deposit, ppf, epf, nps, bond, fno, other. Supports valuation=units|manual|fd.', details: ['symbol stores ISIN (INR) or ticker (USD)', 'Carries FD interest_rate, compounding, start/maturity dates'] },
+            { id: 'tb-invtx', x: 374, y: 604, w: 342, h: 96, accent: 'domain', title: 'investment_transactions', sub: 'PK id · FK asset_id · action · units · price · fx', badge: 'Core', files: ['lib/db/schema.ts'], desc: 'Buys, sells, intraday trades, splits, deposits, withdrawals, dividends, interest, fees. Stores USD originals + INR cost rate + Dhan sync keys.', details: ['UNIQUE (profile_id, source, external_id) prevents duplicate broker imports', 'sync_status: provisional | settled'] },
+            { id: 'tb-vals', x: 374, y: 722, w: 342, h: 56, accent: 'domain', title: 'valuations', sub: 'PK (asset_id, date) · value (paise)', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Manual point-in-time valuations for manual-valued assets like PPF/EPF/NPS/property/other.', details: ['Writers: actions/investments'] },
+
+            { id: 'tb-prices', x: 805, y: 95, w: 340, h: 92, accent: 'db', title: 'prices', sub: 'PK (asset_id, date) · price · fx_rate · source', badge: 'Shared', files: ['lib/db/schema.ts'], desc: 'Daily unit prices as decimal strings (INR). USD assets also store the USD/INR rate used on that date.', details: ['source: manual | import | auto', 'Batched 200-row upserts via applyPrices.ts'] },
+            { id: 'tb-fx', x: 805, y: 245, w: 340, h: 84, accent: 'db', title: 'fx_rates', sub: 'PK date · rate (INR/USD) · source', badge: 'Global', files: ['lib/db/schema.ts'], desc: 'Global daily USD/INR exchange rate table populated from Yahoo INR=X (or manual override).', details: ['Read via binary-search createFxLookup()'] },
+            { id: 'tb-bench', x: 805, y: 400, w: 340, h: 82, accent: 'db', title: 'benchmarks', sub: 'PK id · UNIQUE code · name', badge: 'Global', files: ['lib/db/schema.ts'], desc: 'Market indices configured for portfolio comparison (capped at MAX_BENCHMARKS).', details: ['Writers: actions/benchmarks (admin only)'] },
+            { id: 'tb-bprices', x: 805, y: 540, w: 340, h: 82, accent: 'db', title: 'benchmark_prices', sub: 'PK (benchmark_id, date) · price', badge: 'Global', files: ['lib/db/schema.ts'], desc: 'Daily closing levels fetched from Yahoo Finance chart API for each configured benchmark.', details: ['Deleted along with parent benchmark in one transaction'] },
+          ],
+          edges: [
+            { from: 'tb-profiles', to: 'tb-pmem', label: 'cascade' },
+            { from: 'tb-users', to: 'tb-pmem', label: 'cascade' },
+            { from: 'tb-users', to: 'tb-sessions', label: 'cascade' },
+            { from: 'tb-profiles', to: 'tb-sessions', label: 'set null', dashed: true },
+            { from: 'tb-profiles', to: 'tb-pset', label: 'cascade' },
+            { from: 'tb-profiles', to: 'tb-bsync', label: 'cascade' },
+            { from: 'tb-profiles', to: 'tb-bord', label: 'cascade' },
+            { from: 'tb-users', to: 'tb-bord', label: 'set null', dashed: true },
+            { from: 'tb-profiles', to: 'tb-accts' },
+            { from: 'tb-profiles', to: 'tb-cats' },
+            { from: 'tb-profiles', to: 'tb-txns' },
+            { from: 'tb-profiles', to: 'tb-budgets' },
+            { from: 'tb-accts', to: 'tb-txns', label: 'acct / toAcct' },
+            { from: 'tb-cats', to: 'tb-txns' },
+            { from: 'tb-cats', to: 'tb-budgets' },
+            { from: 'tb-profiles', to: 'tb-assets' },
+            { from: 'tb-profiles', to: 'tb-invtx' },
+            { from: 'tb-assets', to: 'tb-invtx' },
+            { from: 'tb-invtx', to: 'tb-txns', label: 'cascade' },
+            { from: 'tb-assets', to: 'tb-vals' },
+            { from: 'tb-assets', to: 'tb-prices' },
+            { from: 'tb-bench', to: 'tb-bprices' },
+          ]
+        },
+
+        jobs: {
+          title: 'External jobs, price sync & imports',
+          subtitle: 'The 4 background/integration pipelines — filter by flow above or click any step to trace its exact inputs and writes.',
+          width: 1180,
+          height: 760,
+          zones: [
+            { x: 20, y: 20, w: 1140, h: 165, label: '1. Daily Price & FX Backfill Job (priceJob.ts — Admin)' },
+            { x: 20, y: 205, w: 1140, h: 145, label: '2. On-Open / Manual Price & Benchmark Refresh' },
+            { x: 20, y: 370, w: 1140, h: 205, label: '3. Dhan Broker Auth, Sync & Live Orders' },
+            { x: 20, y: 595, w: 1140, h: 140, label: '4. Value Research .xls Import' },
+          ],
+          nodes: [
+            { id: 'jb-bf-start', group: 'backfill', x: 40, y: 65, w: 165, h: 86, accent: 'client', title: 'Prices UI / Admin', sub: 'startPriceJob / poll', badge: 'Trigger', files: ['components/Prices/Prices.tsx', 'lib/actions/priceJob.ts'], desc: 'Admin clicks backfill or polls status. claimPriceJob() locks job inside SQLite settings table and kicks setImmediate worker.', details: ['Checks PID liveness & 10s heartbeat', 'Stop sets state=stopping gracefully'] },
+            { id: 'jb-bf-upstox', group: 'backfill', x: 235, y: 65, w: 165, h: 86, accent: 'ext', title: 'Upstox History', sub: 'Optional (if token set)', badge: 'Step 1', files: ['lib/actions/priceDownloads.ts', 'lib/feeds/upstox.ts'], desc: 'Chunks Indian stock/ETF closes by 365 days strictly from MIN(buy.date) to yesterday.', details: ['Converts candle timestamps to IST YYYY-MM-DD'] },
+            { id: 'jb-bf-fx', group: 'backfill', x: 430, y: 65, w: 165, h: 86, accent: 'ext', title: 'Yahoo FX (INR=X)', sub: 'USD accounts range', badge: 'Step 2', files: ['lib/actions/priceDownloads.ts', 'lib/feeds.ts'], desc: 'One Yahoo Finance call fills daily USD/INR closes from earliest USD account activity.', details: ['Writes to fx_rates via applyFxRates'] },
+            { id: 'jb-bf-us', group: 'backfill', x: 625, y: 65, w: 165, h: 86, accent: 'ext', title: 'Yahoo US Tickers', sub: 'Held USD stocks/ETFs', badge: 'Step 3', files: ['lib/actions/priceDownloads.ts', 'lib/feeds.ts'], desc: 'One request per held US ticker (sold-out tickers skipped); multiplies dollar close by fxOnOrBefore().', details: ['Stores INR price + fx_rate in prices'] },
+            { id: 'jb-bf-amfi', group: 'backfill', x: 820, y: 65, w: 155, h: 86, accent: 'ext', title: 'AMFI Daily Loop', sub: 'pendingPriceNeeds()', badge: 'Step 4', files: ['lib/actions/priceJob.ts', 'lib/domain/priceFeeds.ts'], desc: 'Loops missing dates fetching whole-market AMFI NAV files. Records settled absences & holiday dates after PUBLISH_GRACE_DAYS.', details: ['One file per date; aborts loop on unreachable error'] },
+            { id: 'jb-bf-save', group: 'backfill', x: 1002, y: 65, w: 138, h: 86, accent: 'db', title: 'applyPrices.ts', sub: '200-row batches', badge: 'Write', files: ['lib/actions/applyPrices.ts (85L)'], desc: 'Batched upserts into prices, fx_rates, and benchmark_prices inside transactions.', details: ['Preserves manual/import overrides appropriately'] },
+
+            { id: 'jb-rf-ui', group: 'refresh', x: 40, y: 245, w: 195, h: 76, accent: 'client', title: 'Auto-open / Update now', sub: 'refreshPrices · BenchmarkFill', badge: 'Trigger', files: ['components/Prices/Prices.tsx', 'components/ReturnsCard/BenchmarkFill.tsx'], desc: 'On app open (once/day if auto_prices is on) or manual click, deduplicated per profile via runningByProfile Map.', details: ['Two open tabs share one download'] },
+            { id: 'jb-rf-fetch', group: 'refresh', x: 280, y: 245, w: 235, h: 76, accent: 'entry', title: 'fetchAndSave()', sub: 'lib/actions/priceDownloads.ts', badge: 'Router', files: ['lib/actions/priceDownloads.ts (477L)'], desc: 'Routes AMFI funds to NAVAll.txt, Indian equities to Upstox LTP (or NSE + BSE fallback), and US holdings to Yahoo.', details: ['Uses Promise.allSettled so one provider failure does not block others'] },
+            { id: 'jb-rf-src', group: 'refresh', x: 560, y: 245, w: 225, h: 76, accent: 'ext', title: 'AMFI / Upstox / NSE / BSE', sub: '+ Yahoo (US & benchmarks)', badge: 'HTTPS', files: ['lib/feeds.ts', 'lib/feeds/upstox.ts'], desc: 'Downloads latest prices and benchmark histories (indexHistory with 14-day lead buffer).', details: ['Checks byte limits & unzips NSE archives'] },
+            { id: 'jb-rf-db', group: 'refresh', x: 830, y: 245, w: 310, h: 76, accent: 'db', title: 'prices · fx_rates · benchmark_prices', sub: '+ settings.price_update', badge: 'Write', files: ['lib/actions/prices.ts', 'lib/actions/benchmarks.ts'], desc: 'Persists latest prices and JSON status timestamp, then revalidates /, /investments, /money, /settings.', details: ['Shown in Top/Prices status pill'] },
+
+            { id: 'jb-dh-ui', group: 'dhan', x: 40, y: 412, w: 170, h: 78, accent: 'client', title: 'Dhan Panels', sub: 'Sync · Reconcile · Orders', badge: 'UI', files: ['components/Investments/DhanSyncPanel.tsx', 'DhanOrdersPanel.tsx', 'DhanOrderDialogs.tsx'], desc: 'Preview/commit trade imports on /investments/import, reconcile holdings vs Dhan, and place/modify/cancel orders on /investments/orders.', details: ['Orders require profile owner or admin'] },
+            { id: 'jb-dh-auth', group: 'dhan', x: 245, y: 412, w: 185, h: 78, accent: 'auth', title: 'TOTP Auth & Cache', sub: 'auth.ts + totp.ts', badge: 'Token', files: ['lib/brokers/dhan/auth.ts (188L)', 'totp.ts (61L)', 'config.ts (80L)'], desc: 'Mints JWT via auth.dhan.co with clock-skew offsets (0, +30s, -30s). Caches in memory + .cache/dhan-tokens.json (0600).', details: ['Deduplicates concurrent logins via inFlightAuth Map'] },
+            { id: 'jb-dh-api', group: 'dhan', x: 465, y: 412, w: 205, h: 78, accent: 'ext', title: 'Dhan REST & Masters', sub: 'api.dhan.co · scrip CSVs', badge: 'HTTPS', files: ['lib/brokers/dhan/client.ts', 'orders.ts', 'instrumentCache.ts'], desc: 'Fetches holdings, trades (90-day paginated windows), US global stocks, fund limits, static IP, margins, and order actions.', details: ['Retries 401 once; GET retries 429 with backoff'] },
+            { id: 'jb-dh-map', group: 'dhan', x: 705, y: 412, w: 215, h: 78, accent: 'domain', title: 'Normalize & Classify', sub: 'mapper · usTrades · dedup', badge: 'Logic', files: ['lib/brokers/dhan/mapper.ts (609L)', 'usTrades.ts (80L)', 'lib/actions/dhanSync.ts'], desc: 'Enriches live trades with ISINs, prices US trades at USD pool rate + reconciles cash gap, skips duplicates & oversells.', details: ['Shared classifyAssetRows() powers both preview & commit'] },
+            { id: 'jb-dh-db', group: 'dhan', x: 955, y: 412, w: 185, h: 78, accent: 'db', title: 'DB Tables & Audit', sub: 'inv_txns · txns · broker_*', badge: 'Write', files: ['lib/actions/dhanSync.ts', 'lib/actions/dhanOrders.ts'], desc: 'Auto-creates missing assets, upserts investment_transactions + linked Money rows, logs broker_sync_runs and broker_orders.', details: ['UNIQUE (profile_id, source, external_id)'] },
+            { id: 'jb-dh-note', group: 'dhan', x: 465, y: 505, w: 455, h: 52, accent: 'domain', title: 'Linked USD cash reconciliation', sub: 'Compares Dhan Global actualCash vs Money USD balance', badge: 'Detail', files: ['lib/actions/dhanSync.ts', 'lib/domain/fx.ts'], desc: 'For newly imported US trades, applies cost-pool FX rate and spreads any positive fee gap across trades proportionally to match Dhan actual cash.', details: ['Only runs when all US rows in batch are new'] },
+
+            { id: 'jb-im-ui', group: 'import', x: 40, y: 635, w: 195, h: 76, accent: 'client', title: 'ImportForm (.xls)', sub: 'Upload + match choices', badge: 'UI', files: ['components/ImportForm/ImportForm.tsx'], desc: 'User uploads Value Research .xls (max 5 MB), picks existing/new asset matches, asset classes, and optional Money account.', details: ['Runs preview first, then commit'] },
+            { id: 'jb-im-parse', group: 'import', x: 280, y: 635, w: 225, h: 76, accent: 'domain', title: 'lib/xls.ts + valueResearch', sub: 'Zero-dep BIFF reader', badge: 'Parse', files: ['lib/xls.ts (274L)', 'lib/domain/valueResearch.ts (209L)'], desc: 'Reads binary .xls directly without a spreadsheet package and validates rows into typed VrFile entries.', details: ['planImport() checks conflicts & duplicates'] },
+            { id: 'jb-im-bk', group: 'import', x: 550, y: 635, w: 225, h: 76, accent: 'db', title: 'Pre-Import Backup', sub: 'VACUUM INTO -pre-import', badge: 'Safety', files: ['lib/actions/imports.ts', 'lib/db/connect.ts'], desc: 'Only snapshots SQLite when plan has valid rows to add (no stray backups on bad files).', details: ['Keeps last 10 -pre-import copies'] },
+            { id: 'jb-im-apply', group: 'import', x: 820, y: 635, w: 320, h: 76, accent: 'db', title: 'applyImport()', sub: 'assets · inv_txns · txns · prices', badge: 'Write', files: ['lib/actions/applyImport.ts (109L)'], desc: 'Writes new/matched assets, transactions, linked Money rows, and historical prices in one transaction, then revalidates.', details: ['Atomic — rolls back cleanly on error'] },
+          ],
+          edges: [
+            { from: 'jb-bf-start', to: 'jb-bf-upstox' },
+            { from: 'jb-bf-upstox', to: 'jb-bf-fx' },
+            { from: 'jb-bf-fx', to: 'jb-bf-us' },
+            { from: 'jb-bf-us', to: 'jb-bf-amfi' },
+            { from: 'jb-bf-amfi', to: 'jb-bf-save' },
+            { from: 'jb-rf-ui', to: 'jb-rf-fetch' },
+            { from: 'jb-rf-fetch', to: 'jb-rf-src', dashed: true },
+            { from: 'jb-rf-src', to: 'jb-rf-db' },
+            { from: 'jb-dh-ui', to: 'jb-dh-auth' },
+            { from: 'jb-dh-auth', to: 'jb-dh-api', dashed: true },
+            { from: 'jb-dh-api', to: 'jb-dh-map' },
+            { from: 'jb-dh-map', to: 'jb-dh-db' },
+            { from: 'jb-dh-map', to: 'jb-dh-note', dashed: true },
+            { from: 'jb-im-ui', to: 'jb-im-parse' },
+            { from: 'jb-im-parse', to: 'jb-im-bk' },
+            { from: 'jb-im-bk', to: 'jb-im-apply' },
+          ]
+        }
+      };
+
+      const ALL_NODES = [];
+      const NODE_INDEX = new Map();
+      for (const [viewKey, view] of Object.entries(VIEWS)) {
+        for (const node of view.nodes) {
+          const entry = { ...node, viewKey };
+          ALL_NODES.push(entry);
+          NODE_INDEX.set(node.id, entry);
+        }
+      }
+
+      const state = { activeView: 'system', selectedId: null, tableMode: false, zoom: 1, autoFit: true, search: '', jobFilter: 'all' };
+
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const panels = [...document.querySelectorAll('.view-panel')];
+      const subtitleEl = document.getElementById('view-subtitle');
+      const zoomOutBtn = document.getElementById('zoom-out-btn');
+      const zoomInBtn = document.getElementById('zoom-in-btn');
+      const fitViewBtn = document.getElementById('fit-view-btn');
+      const zoomReadout = document.getElementById('zoom-readout');
+      const resetViewBtn = document.getElementById('reset-view-btn');
+      const clearSelBtn = document.getElementById('clear-sel-btn');
+      const toggleTableBtn = document.getElementById('toggle-table-btn');
+      const tableAlt = document.getElementById('table-alternative');
+      const searchInput = document.getElementById('global-search');
+      const searchResults = document.getElementById('search-results');
+      const jobsFilterBar = document.getElementById('jobs-filter-bar');
+      const inspectorEmpty = document.getElementById('inspector-empty');
+      const inspectorDetail = document.getElementById('inspector-detail');
+      const starterJumps = document.getElementById('starter-jumps');
+      const liveStatus = document.getElementById('live-status');
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const el = (tag, attrs = {}, parent) => {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+        }
+        if (parent) parent.appendChild(node);
+        return node;
+      };
+      const announce = (msg) => {
+        liveStatus.textContent = '';
+        setTimeout(() => { liveStatus.textContent = msg; }, 30);
+      };
+      const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+
+      function edgeGeometry(a, b) {
+        const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        const dx = bx - ax, dy = by - ay;
+        let x1, y1, x2, y2, cx1, cy1, cx2, cy2;
+        if (Math.abs(dx) >= Math.abs(dy) * 0.9) {
+          x1 = dx >= 0 ? a.x + a.w : a.x; y1 = ay;
+          x2 = dx >= 0 ? b.x : b.x + b.w; y2 = by;
+          const pull = Math.max(40, Math.abs(x2 - x1) * 0.48);
+          cx1 = dx >= 0 ? x1 + pull : x1 - pull; cy1 = y1;
+          cx2 = dx >= 0 ? x2 - pull : x2 + pull; cy2 = y2;
+        } else {
+          x1 = ax; y1 = dy >= 0 ? a.y + a.h : a.y;
+          x2 = bx; y2 = dy >= 0 ? b.y : b.y + b.h;
+          const pull = Math.max(30, Math.abs(y2 - y1) * 0.48);
+          cx1 = x1; cy1 = dy >= 0 ? y1 + pull : y1 - pull;
+          cx2 = x2; cy2 = dy >= 0 ? y2 - pull : y2 + pull;
+        }
+        return {
+          d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`,
+          lx: 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2,
+          ly: 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2,
+        };
+      }
+
+      const renderedSvgs = {};
+      function buildSvg(viewKey) {
+        const view = VIEWS[viewKey];
+        const container = document.getElementById(`canvas-${viewKey}`);
+        container.innerHTML = '';
+
+        const svg = el('svg', {
+          viewBox: `0 0 ${view.width} ${view.height}`,
+          width: Math.round(view.width * state.zoom),
+          height: Math.round(view.height * state.zoom),
+          role: 'group',
+          'aria-label': `${view.title} interactive architecture diagram`,
+          style: 'display:block; max-width:none; height:auto;',
+        }, container);
+
+        const defs = el('defs', {}, svg);
+        const mkArrow = (id, color) => {
+          const m = el('marker', {
+            id: `${id}-${viewKey}`, viewBox: '0 0 10 8', refX: 9, refY: 4,
+            markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse',
+          }, defs);
+          el('path', { d: 'M 0 0.5 L 10 4 L 0 7.5 z', fill: color }, m);
+        };
+        mkArrow('arr-muted', 'color-mix(in srgb, var(--muted-foreground) 65%, transparent)');
+        mkArrow('arr-up', 'var(--chart-2)');
+        mkArrow('arr-down', 'var(--chart-1)');
+        mkArrow('arr-hover', 'var(--primary)');
+
+        const zoneLayer = el('g', { 'aria-hidden': 'true' }, svg);
+        for (const z of view.zones || []) {
+          el('rect', { x: z.x, y: z.y, width: z.w, height: z.h, rx: 12, class: 'zone-box' }, zoneLayer);
+          const t = el('text', { x: z.x + 12, y: z.y + 20, class: 'zone-title' }, zoneLayer);
+          t.textContent = z.label;
+        }
+
+        const edgeLayer = el('g', { 'aria-hidden': 'true' }, svg);
+        const labelLayer = el('g', { 'aria-hidden': 'true' }, svg);
+        const nodeMap = new Map(view.nodes.map((n) => [n.id, n]));
+        const edgeEls = [];
+
+        for (const edge of view.edges) {
+          const a = nodeMap.get(edge.from), b = nodeMap.get(edge.to);
+          if (!a || !b) continue;
+          const { d, lx, ly } = edgeGeometry(a, b);
+          const p = el('path', {
+            d,
+            class: `edge-path${edge.dashed ? ' is-dashed' : ''}`,
+            'marker-end': `url(#arr-muted-${viewKey})`,
+          }, edgeLayer);
+
+          let lbl = null, lblBg = null;
+          if (edge.label) {
+            const estW = edge.label.length * 6.8 + 10;
+            lblBg = el('rect', { x: lx - estW / 2, y: ly - 9, width: estW, height: 18, rx: 4, class: 'edge-label-bg' }, labelLayer);
+            lbl = el('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', class: 'edge-label' }, labelLayer);
+            lbl.textContent = edge.label;
+          }
+          edgeEls.push({ edge, path: p, lbl, lblBg, a, b });
+        }
+
+        const nodeLayer = el('g', {}, svg);
+        const nodeEls = [];
+        for (const n of view.nodes) {
+          const g = el('g', {
+            class: 'node-group', role: 'button', tabindex: '0',
+            'data-id': n.id, 'aria-label': `${n.title}: ${n.sub}. ${n.badge}`,
+          }, nodeLayer);
+          el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 10, class: 'node-rect' }, g);
+          el('rect', { x: n.x, y: n.y, width: 5, height: n.h, rx: 3, class: `accent-${n.accent}` }, g);
+
+          const clipId = `clip-${n.id}`;
+          const cp = el('clipPath', { id: clipId }, defs);
+          el('rect', { x: n.x + 8, y: n.y + 4, width: n.w - 14, height: n.h - 8 }, cp);
+          const textG = el('g', { 'clip-path': `url(#${clipId})` }, g);
+          const centerY = n.h <= 50 ? n.y + 20 : n.y + Math.min(28, n.h * 0.36);
+
+          const titleEl = el('text', {
+            x: n.x + 14, y: centerY, fill: 'var(--foreground)',
+            'font-size': n.h <= 50 ? '12.5' : '13.5', 'font-weight': '600',
+          }, textG);
+          titleEl.textContent = n.title;
+
+          const subEl = el('text', {
+            x: n.x + 14, y: centerY + (n.h <= 50 ? 15 : 19),
+            fill: 'var(--muted-foreground)', 'font-size': '12',
+          }, textG);
+          subEl.textContent = n.sub;
+
+          if (n.h >= 68) {
+            const badgeEl = el('text', {
+              x: n.x + 14, y: n.y + n.h - 11, fill: 'var(--muted-foreground)',
+              'font-size': '12', 'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            }, textG);
+            badgeEl.textContent = n.badge;
+          }
+
+          g.addEventListener('click', () => selectNode(n.id, viewKey));
+          g.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); selectNode(n.id, viewKey); }
+            if (e.key === ' ') { e.preventDefault(); }
+          });
+          g.addEventListener('keyup', (e) => {
+            if (e.key === ' ') { e.preventDefault(); selectNode(n.id, viewKey); }
+          });
+          g.addEventListener('mouseenter', () => applyHover(viewKey, n.id));
+          g.addEventListener('mouseleave', () => applyHover(viewKey, null));
+          nodeEls.push({ node: n, g });
+        }
+
+        renderedSvgs[viewKey] = { svg, view, nodeEls, edgeEls };
+      }
+
+      function updateHighlights() {
+        const viewKey = state.activeView;
+        const bundle = renderedSvgs[viewKey];
+        if (!bundle) return;
+        const q = state.search.trim().toLowerCase();
+        const selId = state.selectedId;
+        const isJobs = viewKey === 'jobs';
+        const jf = state.jobFilter;
+
+        const upstream = new Set(), downstream = new Set();
+        if (selId) {
+          for (const { edge } of bundle.edgeEls) {
+            if (edge.to === selId) upstream.add(edge.from);
+            if (edge.from === selId) downstream.add(edge.to);
+          }
+        }
+        const matchesSearch = (n) => {
+          if (!q) return false;
+          return [n.title, n.sub, n.badge, n.desc, ...(n.files || []), ...(n.details || [])]
+            .join(' ').toLowerCase().includes(q);
+        };
+
+        for (const { node, g } of bundle.nodeEls) {
+          const outFilter = isJobs && jf !== 'all' && node.group !== jf;
+          const isSel = selId === node.id;
+          const isUp = upstream.has(node.id);
+          const isDown = downstream.has(node.id);
+          const isMatch = q && matchesSearch(node);
+          const dimmed = outFilter || (selId && !isSel && !isUp && !isDown) || (!selId && q && !isMatch);
+          g.classList.toggle('is-selected', isSel);
+          g.classList.toggle('is-upstream', isUp);
+          g.classList.toggle('is-downstream', isDown);
+          g.classList.toggle('is-search-match', Boolean(isMatch));
+          g.classList.toggle('is-dimmed', Boolean(dimmed));
+          g.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        }
+        for (const { edge, path, lbl, lblBg, a, b } of bundle.edgeEls) {
+          const outFilter = isJobs && jf !== 'all' && (a.group !== jf || b.group !== jf);
+          const isUp = selId && edge.to === selId;
+          const isDown = selId && edge.from === selId;
+          const dimmed = outFilter || (selId && !isUp && !isDown) || (!selId && Boolean(q));
+          path.classList.toggle('is-upstream', Boolean(isUp));
+          path.classList.toggle('is-downstream', Boolean(isDown));
+          path.classList.toggle('is-dimmed', Boolean(dimmed));
+          path.classList.remove('is-hover');
+          path.setAttribute(
+            'marker-end',
+            isUp ? `url(#arr-up-${viewKey})` : isDown ? `url(#arr-down-${viewKey})` : `url(#arr-muted-${viewKey})`,
+          );
+          if (lbl) {
+            const active = Boolean(isUp || isDown);
+            lbl.classList.toggle('is-active', active);
+            lbl.classList.toggle('is-dimmed', !active);
+            if (lblBg) lblBg.classList.toggle('is-active', active);
+          }
+        }
+        clearSelBtn.hidden = !selId;
+      }
+
+      function applyHover(viewKey, hoverId) {
+        if (state.selectedId) return;
+        const bundle = renderedSvgs[viewKey];
+        if (!bundle) return;
+        for (const { edge, path, lbl, lblBg } of bundle.edgeEls) {
+          const hit = Boolean(hoverId && (edge.from === hoverId || edge.to === hoverId));
+          path.classList.toggle('is-hover', hit);
+          path.setAttribute('marker-end', hit ? `url(#arr-hover-${viewKey})` : `url(#arr-muted-${viewKey})`);
+          if (lbl) lbl.classList.toggle('is-active', hit);
+          if (lblBg) lblBg.classList.toggle('is-active', hit);
+        }
+      }
+
+      function selectNode(id, targetView = state.activeView) {
+        if (targetView !== state.activeView) switchView(targetView, { keepSelection: true });
+        state.selectedId = id;
+        renderInspector(id);
+        updateHighlights();
+        const node = NODE_INDEX.get(id);
+        if (node) announce(`Selected ${node.title} in ${VIEWS[targetView].title}`);
+      }
+
+      function clearSelection() {
+        state.selectedId = null;
+        inspectorDetail.hidden = true;
+        inspectorEmpty.hidden = false;
+        updateHighlights();
+      }
+
+      function renderInspector(id) {
+        const node = NODE_INDEX.get(id);
+        if (!node) return;
+        const view = VIEWS[node.viewKey];
+        const upEdges = view.edges.filter((e) => e.to === id);
+        const downEdges = view.edges.filter((e) => e.from === id);
+        const mkPillList = (edges, dir) => {
+          if (!edges.length) return `<p class="inspector-p">None in this view.</p>`;
+          return `<div class="pill-row">${edges.map((e) => {
+            const otherId = dir === 'up' ? e.from : e.to;
+            const other = NODE_INDEX.get(otherId);
+            if (!other) return '';
+            const extra = e.label ? ` <span class="muted">(${escapeHtml(e.label)})</span>` : '';
+            return `<button type="button" class="jump-pill" data-jump="${escapeHtml(otherId)}" data-jump-view="${escapeHtml(node.viewKey)}">${escapeHtml(other.title)}${extra}</button>`;
+          }).join('')}</div>`;
+        };
+        inspectorEmpty.hidden = true;
+        inspectorDetail.hidden = false;
+        inspectorDetail.innerHTML = `
+          <div class="detail-head">
+            <div style="min-width:0;">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+                <span class="badge-chip mono">${escapeHtml(node.badge)}</span>
+                <span class="small muted">${escapeHtml(view.title)}</span>
+              </div>
+              <h2 style="margin-top:6px;">${escapeHtml(node.title)}</h2>
+              <p class="small muted" style="margin:2px 0 0;">${escapeHtml(node.sub)}</p>
+            </div>
+            <button type="button" id="inspector-close" class="btn btn-sm">Close</button>
+          </div>
+          <p class="inspector-p-main">${escapeHtml(node.desc)}</p>
+          ${node.files?.length ? `
+            <div class="inspector-section">
+              <h3>Real file paths</h3>
+              <ul class="file-list">${node.files.map((f) => `<li class="file-item mono">${escapeHtml(f)}</li>`).join('')}</ul>
+            </div>` : ''}
+          ${node.details?.length ? `
+            <div class="inspector-section">
+              <h3>Key details &amp; constraints</h3>
+              <ul class="inspector-list">${node.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>
+            </div>` : ''}
+          <div class="inspector-section" style="display:grid; gap:10px;">
+            <div><h3 class="dir-label-up">Upstream (${upEdges.length})</h3>${mkPillList(upEdges, 'up')}</div>
+            <div><h3 class="dir-label-down">Downstream (${downEdges.length})</h3>${mkPillList(downEdges, 'down')}</div>
+          </div>
+        `;
+        inspectorDetail.querySelector('#inspector-close').addEventListener('click', clearSelection);
+        inspectorDetail.querySelectorAll('[data-jump]').forEach((btn) => {
+          btn.addEventListener('click', () => selectNode(btn.dataset.jump, btn.dataset.jumpView));
+        });
+      }
+
+      function renderTableAlternative() {
+        const view = VIEWS[state.activeView];
+        const rows = view.nodes
+          .filter((n) => state.activeView !== 'jobs' || state.jobFilter === 'all' || n.group === state.jobFilter)
+          .map((n) => {
+            const up = view.edges.filter((e) => e.to === n.id).map((e) => NODE_INDEX.get(e.from)?.title).filter(Boolean);
+            const down = view.edges.filter((e) => e.from === n.id).map((e) => NODE_INDEX.get(e.to)?.title).filter(Boolean);
+            return `<tr>
+              <th scope="row"><button type="button" class="table-pick" data-table-pick="${escapeHtml(n.id)}">${escapeHtml(n.title)}</button></th>
+              <td class="muted">${escapeHtml(n.badge)}</td>
+              <td class="mono">${escapeHtml((n.files || []).join(', '))}</td>
+              <td class="muted">${escapeHtml(up.join(', ') || '—')}</td>
+              <td class="muted">${escapeHtml(down.join(', ') || '—')}</td>
+            </tr>`;
+          }).join('');
+        tableAlt.innerHTML = `
+          <table>
+            <caption>${escapeHtml(view.title)} — nodes &amp; connections</caption>
+            <thead><tr><th scope="col">Node</th><th scope="col">Kind</th><th scope="col">Files</th><th scope="col">Upstream</th><th scope="col">Downstream</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>`;
+        tableAlt.querySelectorAll('[data-table-pick]').forEach((b) => {
+          b.addEventListener('click', () => selectNode(b.dataset.tablePick, state.activeView));
+        });
+      }
+
+      function switchView(viewKey, { keepSelection = false } = {}) {
+        state.activeView = viewKey;
+        if (!keepSelection) clearSelection();
+        for (const t of tabs) {
+          const on = t.dataset.view === viewKey;
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+          t.tabIndex = on ? 0 : -1;
+          if (on) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        for (const p of panels) p.hidden = state.tableMode || p.id !== `panel-${viewKey}`;
+        subtitleEl.textContent = VIEWS[viewKey].subtitle;
+        jobsFilterBar.hidden = viewKey !== 'jobs';
+        applyZoom();
+        if (state.tableMode) renderTableAlternative();
+        updateHighlights();
+      }
+
+      function computeFitZoom(viewKey) {
+        const view = VIEWS[viewKey];
+        const container = document.getElementById(`canvas-${viewKey}`);
+        if (!container || !container.clientWidth) return 1;
+        const avail = Math.max(360, container.clientWidth - 28);
+        return Math.min(1, Math.max(0.55, +(avail / view.width).toFixed(2)));
+      }
+
+      function applyZoom() {
+        if (state.autoFit) state.zoom = computeFitZoom(state.activeView);
+        zoomReadout.textContent = `${Math.round(state.zoom * 100)}%`;
+        const bundle = renderedSvgs[state.activeView];
+        if (bundle) {
+          bundle.svg.setAttribute('width', Math.round(bundle.view.width * state.zoom));
+          bundle.svg.setAttribute('height', Math.round(bundle.view.height * state.zoom));
+        }
+      }
+
+      let searchTimer = null;
+      searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+          state.search = searchInput.value;
+          const q = state.search.trim().toLowerCase();
+          if (!q) { searchResults.hidden = true; searchResults.innerHTML = ''; updateHighlights(); return; }
+          const hits = ALL_NODES.filter((n) => [n.title, n.sub, n.badge, n.desc, ...(n.files || []), ...(n.details || [])].join(' ').toLowerCase().includes(q)).slice(0, 14);
+          searchResults.hidden = false;
+          if (!hits.length) {
+            searchResults.innerHTML = `<span class="small muted">No matches for "${escapeHtml(state.search)}".</span>`;
+          } else {
+            searchResults.innerHTML = `<span class="small muted">${hits.length} match${hits.length === 1 ? '' : 'es'}:</span>` +
+              hits.map((h) => `<button type="button" class="jump-pill" data-sjump="${escapeHtml(h.id)}" data-sview="${escapeHtml(h.viewKey)}">${escapeHtml(h.title)} <span class="muted">· ${escapeHtml(h.viewKey)}</span></button>`).join('');
+            searchResults.querySelectorAll('[data-sjump]').forEach((b) => {
+              b.addEventListener('click', () => selectNode(b.dataset.sjump, b.dataset.sview));
+            });
+          }
+          updateHighlights();
+          announce(`${hits.length} matches found`);
+        }, 120);
+      });
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => switchView(tab.dataset.view));
+        tab.addEventListener('keydown', (e) => {
+          let next = null;
+          if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+          else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = tabs.length - 1;
+          if (next !== null) { e.preventDefault(); tabs[next].focus(); switchView(tabs[next].dataset.view); }
+        });
+      });
+
+      zoomOutBtn.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.max(0.5, +(state.zoom - 0.15).toFixed(2)); applyZoom(); });
+      zoomInBtn.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.min(1.6, +(state.zoom + 0.15).toFixed(2)); applyZoom(); });
+      fitViewBtn.addEventListener('click', () => { state.autoFit = true; applyZoom(); });
+      resetViewBtn.addEventListener('click', () => {
+        state.autoFit = true; state.search = ''; state.jobFilter = 'all';
+        searchInput.value = ''; searchResults.hidden = true; searchResults.innerHTML = '';
+        syncJobFilterButtons(); clearSelection(); applyZoom();
+      });
+      window.addEventListener('resize', () => { if (state.autoFit) applyZoom(); });
+      clearSelBtn.addEventListener('click', clearSelection);
+      toggleTableBtn.addEventListener('click', () => {
+        state.tableMode = !state.tableMode;
+        toggleTableBtn.setAttribute('aria-pressed', state.tableMode ? 'true' : 'false');
+        toggleTableBtn.textContent = state.tableMode ? 'Diagram view' : 'Table view';
+        tableAlt.hidden = !state.tableMode;
+        for (const p of panels) p.hidden = state.tableMode || p.id !== `panel-${state.activeView}`;
+        if (state.tableMode) renderTableAlternative();
+      });
+
+      const syncJobFilterButtons = () => {
+        jobsFilterBar.querySelectorAll('[data-job-filter]').forEach((b) => {
+          const active = b.dataset.jobFilter === state.jobFilter;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          b.className = active ? 'btn btn-primary' : 'btn';
+        });
+      };
+      jobsFilterBar.querySelectorAll('[data-job-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.jobFilter = btn.dataset.jobFilter;
+          syncJobFilterButtons();
+          if (state.tableMode) renderTableAlternative();
+          updateHighlights();
+        });
+      });
+
+      const starters = [
+        { id: 'sys-proxy', view: 'system', label: 'proxy.ts Gate' },
+        { id: 'sys-db', view: 'system', label: 'SQLite DB' },
+        { id: 'rt-sitemap', view: 'routes', label: '/site-map' },
+        { id: 'tb-txns', view: 'erd', label: 'transactions table' },
+        { id: 'tb-invtx', view: 'erd', label: 'investment_transactions' },
+        { id: 'fl-dom-inv', view: 'flow', label: 'Portfolio math' },
+        { id: 'jb-bf-amfi', view: 'jobs', label: 'AMFI Backfill' },
+        { id: 'jb-dh-map', view: 'jobs', label: 'Dhan Sync' },
+      ];
+      starterJumps.innerHTML = starters
+        .map((s) => `<button type="button" class="jump-pill" data-st-id="${s.id}" data-st-view="${s.view}">${escapeHtml(s.label)}</button>`)
+        .join('');
+      starterJumps.querySelectorAll('[data-st-id]').forEach((b) => {
+        b.addEventListener('click', () => selectNode(b.dataset.stId, b.dataset.stView));
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.selectedId) clearSelection();
+      });
+
+      for (const viewKey of Object.keys(VIEWS)) buildSvg(viewKey);
+      switchView('system');
+    })();
+  </script>
+</body>
+</html>
