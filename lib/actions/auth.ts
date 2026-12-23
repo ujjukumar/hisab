@@ -16,9 +16,8 @@ import {
 import { loginRateLimiter } from '@/lib/auth/rateLimit';
 import { sanitizeNextPath } from '@/lib/auth/redirect';
 import {
-  AuthError,
   clearSessionCookie,
-  requireAuth,
+  guardAuth,
   setSessionCookie,
 } from '@/lib/auth/session';
 import {
@@ -207,43 +206,31 @@ export async function logoutAction(): Promise<void> {
 
 /** Signed-in user verifies their current password, sets a new one, and signs out other devices. */
 export async function changeOwnPasswordAction(formData: FormData): Promise<ActionResult> {
-  let session;
-  try {
-    session = await requireAuth();
-  } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
-    throw error;
-  }
+  return guardAuth(async (session) => {
+    const parsed = changePasswordSchema.safeParse({
+      currentPassword: formData.get('currentPassword'),
+      newPassword: formData.get('newPassword'),
+      confirmPassword: formData.get('confirmPassword'),
+    });
+    if (!parsed.success) return invalid(parsed.error);
 
-  const parsed = changePasswordSchema.safeParse({
-    currentPassword: formData.get('currentPassword'),
-    newPassword: formData.get('newPassword'),
-    confirmPassword: formData.get('confirmPassword'),
+    const stored = findUserById(db, session.user.id);
+    if (!stored) return failed('Account no longer exists.');
+    const ok = await verifyPassword(parsed.data.currentPassword, stored.passwordHash);
+    if (!ok) return failed('Current password is incorrect.', 'currentPassword');
+
+    const nextHash = await hashPassword(parsed.data.newPassword);
+    updateUserPassword(db, session.user.id, nextHash, { keepTokenHash: session.tokenHash });
+    revalidatePath('/settings');
+    return { ok: true };
   });
-  if (!parsed.success) return invalid(parsed.error);
-
-  const stored = findUserById(db, session.user.id);
-  if (!stored) return failed('Account no longer exists.');
-  const ok = await verifyPassword(parsed.data.currentPassword, stored.passwordHash);
-  if (!ok) return failed('Current password is incorrect.', 'currentPassword');
-
-  const nextHash = await hashPassword(parsed.data.newPassword);
-  updateUserPassword(db, session.user.id, nextHash, { keepTokenHash: session.tokenHash });
-  revalidatePath('/settings');
-  return { ok: true };
 }
 
 /** Sign out all sessions for the current user except this one. */
 export async function revokeOtherSessionsAction(): Promise<ActionResult> {
-  let session;
-  try {
-    session = await requireAuth();
-  } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
-    throw error;
-  }
-
-  deleteUserSessions(db, session.user.id, { keepTokenHash: session.tokenHash });
-  revalidatePath('/settings');
-  return { ok: true };
+  return guardAuth((session) => {
+    deleteUserSessions(db, session.user.id, { keepTokenHash: session.tokenHash });
+    revalidatePath('/settings');
+    return { ok: true };
+  });
 }

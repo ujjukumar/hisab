@@ -6,7 +6,7 @@ Amounts are rupees with Indian grouping and Lakh/Crore in headline figures.
 
 ## Install and run
 
-Requires Node.js 24+. Drizzle ORM and Kit are pinned to matching 1.0 RCs for
+Requires Node.js 26+. Drizzle ORM and Kit are pinned to matching 1.0 RCs for
 Node's built-in SQLite driver.
 
 ```bash
@@ -73,8 +73,8 @@ prices backfills missing weekdays with a resumable, checkpointed run.
 `master` deploys to the VM `myvm`; the Raspberry Pi is not used. Connect with
 `ssh ujju@myvm -i "C:\Users\ujju\.ssh\myvm_ssh_key.pem"`. The app lives in
 `/home/ujju/hisaab`, with `.env` and `data/` outside version control. It runs as
-`hisaab.service` on `127.0.0.1:8787` (Node 24 from
-`/home/ujju/.local/opt/node24/bin`), proxied tailnet-only by Tailscale Serve at
+`hisaab.service` on `127.0.0.1:8787` (Node 26 from
+`/home/ujju/.local/opt/node26/bin`), proxied tailnet-only by Tailscale Serve at
 `https://myvm.tail276cc3.ts.net`. Don't change Tailscale Serve or `tailscaled`.
 
 To deploy, run `scripts/pull-and-deploy-on-linux.bash` on the VM: it pulls,

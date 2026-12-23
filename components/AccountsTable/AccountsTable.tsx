@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/Button/Button';
 import {
@@ -14,17 +14,19 @@ import {
   type Column,
 } from '@/components/DataTable/DataTable';
 import { Drawer, FieldPair } from '@/components/Drawer/Drawer';
-import { FieldError, SelectField, TextField } from '@/components/Field/Field';
+import { SelectField, TextField } from '@/components/Field/Field';
+import { useActionForm } from '@/components/Field/useActionForm';
 import { Menu } from '@/components/Menu/Menu';
 import { useToast } from '@/components/Toast/Toast';
 import { deleteAccount, saveAccount, setAccountArchived } from '@/lib/actions/accounts';
 import { today } from '@/lib/domain/dates';
 import { formatAmount, formatDate, formatUSD } from '@/lib/domain/format';
-const fmtMinor = (minor: number, currency: string) =>
-  currency === 'USD' ? formatUSD(minor / 100) : formatAmount(minor);
 import { paiseToInput } from '@/lib/domain/money';
 import type { AccountRow } from '@/lib/queries/money';
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_TYPES } from '@/lib/validation/money';
+
+const fmtMinor = (minor: number, currency: string) =>
+  currency === 'USD' ? formatUSD(minor / 100) : formatAmount(minor);
 
 export function AccountsTable({
   rows,
@@ -74,16 +76,8 @@ export function AccountsTable({
       key: 'opening',
       header: 'Opening balance',
       sortOptions: [
-        {
-          key: 'opening',
-          header: 'Opening balance',
-          sortValue: (a) => a.openingBalance,
-        },
-        {
-          key: 'openingDate',
-          header: 'As of',
-          sortValue: (a) => a.openingDate,
-        },
+        { key: 'opening', header: 'Opening balance', sortValue: (a) => a.openingBalance },
+        { key: 'openingDate', header: 'As of', sortValue: (a) => a.openingDate },
       ],
       cell: (a) => (
         <Amount sub={formatDate(a.openingDate)}>{fmtMinor(a.openingBalance, a.currency)}</Amount>
@@ -93,16 +87,8 @@ export function AccountsTable({
       key: 'balance',
       header: 'Current balance',
       sortOptions: [
-        {
-          key: 'balance',
-          header: 'Current balance',
-          sortValue: (a) => a.balanceInr,
-        },
-        {
-          key: 'transactions',
-          header: 'Transactions',
-          sortValue: (a) => a.transactionCount,
-        },
+        { key: 'balance', header: 'Current balance', sortValue: (a) => a.balanceInr },
+        { key: 'transactions', header: 'Transactions', sortValue: (a) => a.transactionCount },
       ],
       cell: (a) => <Amount sub={a.transactionCount}>{fmtMinor(a.balance, a.currency)}</Amount>,
     },
@@ -151,31 +137,31 @@ export function AccountsTable({
           readOnly
             ? undefined
             : (a) => (
-          <Menu
-            label={`Actions for ${a.name}`}
-            items={[
-              { label: 'Edit', onSelect: () => setEditing({ row: a, key: Date.now() }) },
-              a.archived
-                ? {
-                    label: 'Unarchive',
-                    onSelect: () => run(setAccountArchived(a.id, false), 'Account unarchived'),
-                  }
-                : {
-                    label: 'Archive',
-                    onSelect: () => run(setAccountArchived(a.id, true), 'Account archived'),
-                  },
-              ...(a.transactionCount === 0
-                ? [
-                    {
-                      label: 'Delete',
-                      danger: true,
-                      onSelect: () => run(deleteAccount(a.id), 'Account deleted'),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-            )
+                <Menu
+                  label={`Actions for ${a.name}`}
+                  items={[
+                    { label: 'Edit', onSelect: () => setEditing({ row: a, key: Date.now() }) },
+                    a.archived
+                      ? {
+                          label: 'Unarchive',
+                          onSelect: () => run(setAccountArchived(a.id, false), 'Account unarchived'),
+                        }
+                      : {
+                          label: 'Archive',
+                          onSelect: () => run(setAccountArchived(a.id, true), 'Account archived'),
+                        },
+                    ...(a.transactionCount === 0
+                      ? [
+                          {
+                            label: 'Delete',
+                            danger: true,
+                            onSelect: () => run(deleteAccount(a.id), 'Account deleted'),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )
         }
         footer={
           <tr>
@@ -213,79 +199,37 @@ export function AccountsTable({
 }
 
 function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) {
-  const toast = useToast();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState('');
-  const [pending, startTransition] = useTransition();
   const [type, setType] = useState<string>(row?.type ?? 'bank');
   const [currency, setCurrency] = useState<string>(row?.currency ?? 'INR');
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    startTransition(async () => {
-      const result = await saveAccount(row?.id ?? null, data);
-      if (!result.ok) {
-        setErrors(result.fieldErrors);
-        setFormError(Object.keys(result.fieldErrors).length ? '' : result.message);
-        const first = Object.keys(result.fieldErrors)[0];
-        const field = first && form.elements.namedItem(first);
-        if (field instanceof HTMLElement) field.focus();
-        return;
-      }
-      onDone();
-      toast(row ? 'Changes saved' : 'Account saved');
-    });
-  }
-
-  const describe = (field: string) =>
-    errors[field] ? { 'aria-describedby': `e-${field}`, invalid: true } : {};
-  const error = (field: string) =>
-    errors[field] && <FieldError id={`e-${field}`}>{errors[field]}</FieldError>;
+  const f = useActionForm(
+    (data) => saveAccount(row?.id ?? null, data),
+    row ? 'Changes saved' : 'Account saved',
+    { reset: false, onSuccess: onDone },
+  );
 
   return (
     <form
       id="account-form"
-      onSubmit={submit}
+      onSubmit={f.submit}
       noValidate
-      aria-busy={pending}
+      aria-busy={f.pending}
       style={{ display: 'contents' }}
     >
-      <TextField
-        label="Name"
-        name="name"
-        autoComplete="off"
-        autoFocus
-        defaultValue={row?.name}
-        {...describe('name')}
-      />
-      {error('name')}
-      <SelectField
-        label="Type"
-        name="type"
-        defaultValue={row?.type ?? 'bank'}
-        onChange={(event) => setType(event.target.value)}
-        {...describe('type')}
-      >
+      <TextField label="Name" name="name" autoComplete="off" autoFocus defaultValue={row?.name} {...f.describe('name')} />
+      {f.error('name')}
+      <SelectField label="Type" name="type" defaultValue={row?.type ?? 'bank'} onChange={(event) => setType(event.target.value)} {...f.describe('type')}>
         {ACCOUNT_TYPES.map((t) => (
           <option key={t} value={t}>
             {ACCOUNT_TYPE_LABELS[t]}
           </option>
         ))}
       </SelectField>
-      {error('type')}
-      <SelectField
-        label="Currency"
-        name="currency"
-        defaultValue={row?.currency ?? 'INR'}
-        onChange={(event) => setCurrency(event.target.value)}
-        {...describe('currency')}
-      >
+      {f.error('type')}
+      <SelectField label="Currency" name="currency" defaultValue={row?.currency ?? 'INR'} onChange={(event) => setCurrency(event.target.value)} {...f.describe('currency')}>
         <option value="INR">Rupees (₹)</option>
         <option value="USD">US dollars ($)</option>
       </SelectField>
-      {error('currency')}
+      {f.error('currency')}
       <p className="footnote" id="h-opening-balance" style={{ margin: '0 0 -10px' }}>
         For a credit card, enter what you owe as a negative amount, for example −18,640.
       </p>
@@ -297,21 +241,13 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
           autoComplete="off"
           placeholder="0"
           defaultValue={row ? paiseToInput(row.openingBalance) : ''}
-          {...describe('openingBalance')}
-          aria-describedby={
-            errors.openingBalance ? 'h-opening-balance e-openingBalance' : 'h-opening-balance'
-          }
+          {...f.describe('openingBalance')}
+          aria-describedby={f.errors.openingBalance ? 'h-opening-balance e-openingBalance' : 'h-opening-balance'}
         />
-        <TextField
-          label="Balance on"
-          name="openingDate"
-          type="date"
-          defaultValue={row?.openingDate ?? today()}
-          {...describe('openingDate')}
-        />
+        <TextField label="Balance on" name="openingDate" type="date" defaultValue={row?.openingDate ?? today()} {...f.describe('openingDate')} />
       </FieldPair>
-      {error('openingBalance')}
-      {error('openingDate')}
+      {f.error('openingBalance')}
+      {f.error('openingDate')}
       {type === 'card' && (
         <>
           <p className="footnote" id="h-due-day" style={{ margin: '0 0 -10px' }}>
@@ -324,21 +260,15 @@ function AccountForm({ row, onDone }: { row?: AccountRow; onDone: () => void }) 
             autoComplete="off"
             placeholder="5"
             defaultValue={row?.dueDay ?? ''}
-            {...describe('dueDay')}
-            aria-describedby={errors.dueDay ? 'h-due-day e-dueDay' : 'h-due-day'}
+            {...f.describe('dueDay')}
+            aria-describedby={f.errors.dueDay ? 'h-due-day e-dueDay' : 'h-due-day'}
           />
-          {error('dueDay')}
+          {f.error('dueDay')}
         </>
       )}
-      <TextField
-        label="Note (optional)"
-        name="note"
-        autoComplete="off"
-        defaultValue={row?.note ?? ''}
-        {...describe('note')}
-      />
-      {error('note')}
-      {formError && <FieldError>{formError}</FieldError>}
+      <TextField label="Note (optional)" name="note" autoComplete="off" defaultValue={row?.note ?? ''} {...f.describe('note')} />
+      {f.error('note')}
+      {f.summary}
     </form>
   );
 }

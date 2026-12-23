@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/components/Button/Button';
 import { FieldError, SelectField, TextField } from '@/components/Field/Field';
+import { useActionForm } from '@/components/Field/useActionForm';
 import { useToast } from '@/components/Toast/Toast';
 import {
   addBenchmark,
@@ -16,7 +17,6 @@ import { restoreBackup, savePreferences, startFresh } from '@/lib/actions/settin
 import { COMPOUNDING, COMPOUNDING_LABELS } from '@/lib/domain/assets';
 import type { BenchmarkIndex } from '@/lib/domain/benchmarks';
 import { MONTH_NAMES } from '@/lib/domain/dates';
-import type { ActionResult } from '@/lib/validation/money';
 import styles from './SettingsForms.module.css';
 
 /** One setting: what it does on the left, its control on the right (stacked on phones). */
@@ -38,46 +38,6 @@ export function SettingRow({
       <div className={styles.control}>{control}</div>
     </section>
   );
-}
-
-/** Submit a form to an action; show field errors in place, or toast `done` (and clear the form). */
-export function useActionForm(
-  action: (data: FormData) => Promise<ActionResult>,
-  done: string,
-  { reset = true } = {},
-) {
-  const toast = useToast();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState('');
-  const [pending, startTransition] = useTransition();
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    startTransition(async () => {
-      const result = await action(data);
-      if (!result.ok) {
-        setErrors(result.fieldErrors);
-        setFormError(Object.keys(result.fieldErrors).length ? '' : result.message);
-        const first = Object.keys(result.fieldErrors)[0];
-        const field = first && form.elements.namedItem(first);
-        if (field instanceof HTMLElement) field.focus();
-        return;
-      }
-      setErrors({});
-      setFormError('');
-      if (reset) form.reset();
-      toast(done);
-    });
-  }
-
-  const describe = (field: string) =>
-    errors[field] ? { 'aria-describedby': `e-${field}`, invalid: true } : {};
-  const error = (field: string) =>
-    errors[field] && <FieldError id={`e-${field}`}>{errors[field]}</FieldError>;
-  const summary = formError && <FieldError>{formError}</FieldError>;
-  return { submit, pending, describe, error, summary };
 }
 
 export function RestoreForm() {

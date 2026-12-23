@@ -14,6 +14,7 @@ import {
 } from '@/components/DataTable/DataTable';
 import { Drawer } from '@/components/Drawer/Drawer';
 import { FieldError, SelectField, TextField } from '@/components/Field/Field';
+import { useActionForm } from '@/components/Field/useActionForm';
 import { Menu } from '@/components/Menu/Menu';
 import { Segmented } from '@/components/Segmented/Segmented';
 import { useToast } from '@/components/Toast/Toast';
@@ -313,37 +314,18 @@ function CategoryForm({
   kind: Kind;
   onDone: () => void;
 }) {
-  const toast = useToast();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState('');
-  const [pending, startTransition] = useTransition();
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    startTransition(async () => {
-      const result = await saveCategory(row?.id ?? null, data);
-      if (!result.ok) {
-        setErrors(result.fieldErrors);
-        setFormError(Object.keys(result.fieldErrors).length ? '' : result.message);
-        const first = Object.keys(result.fieldErrors)[0];
-        const field = first && form.elements.namedItem(first);
-        if (field instanceof HTMLElement) field.focus();
-        return;
-      }
-      onDone();
-      toast(row ? 'Changes saved' : 'Category saved');
-    });
-  }
+  const f = useActionForm((data) => saveCategory(row?.id ?? null, data), row ? 'Changes saved' : 'Category saved', {
+    reset: false,
+    onSuccess: onDone,
+  });
 
   return (
     <form
       id="category-form"
-      onSubmit={submit}
+      onSubmit={f.submit}
       noValidate
-      aria-busy={pending}
+      aria-busy={f.pending}
       style={{ display: 'contents' }}
     >
       {row ? (
@@ -364,11 +346,10 @@ function CategoryForm({
         autoComplete="off"
         autoFocus
         defaultValue={row?.name}
-        invalid={Boolean(errors.name)}
-        aria-describedby={errors.name ? 'e-name' : undefined}
+        {...f.describe('name')}
       />
-      {errors.name && <FieldError id="e-name">{errors.name}</FieldError>}
-      <fieldset className={styles.colors} aria-describedby={errors.color ? 'e-color' : undefined}>
+      {f.error('name')}
+      <fieldset className={styles.colors} aria-describedby={f.errors.color ? 'e-color' : undefined}>
         <legend>Colour</legend>
         <div className={styles.swatches}>
           {CATEGORY_COLORS.map((c) => (
@@ -385,8 +366,8 @@ function CategoryForm({
           ))}
         </div>
       </fieldset>
-      {errors.color && <FieldError id="e-color">{errors.color}</FieldError>}
-      {formError && <FieldError>{formError}</FieldError>}
+      {f.error('color')}
+      {f.summary}
     </form>
   );
 }

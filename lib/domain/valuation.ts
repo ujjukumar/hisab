@@ -8,8 +8,18 @@ type Dated = { date: IsoDate };
 
 /** The last row dated on or before `date`, and the one before it. Rows can be in any order. */
 export function latestTwo<T extends Dated>(rows: T[], date: IsoDate): [T | null, T | null] {
-  const upTo = rows.filter((r) => r.date <= date).sort((a, b) => (a.date < b.date ? 1 : -1));
-  return [upTo[0] ?? null, upTo[1] ?? null];
+  let first: T | null = null;
+  let second: T | null = null;
+  for (const r of rows) {
+    if (r.date > date) continue;
+    if (!first || r.date > first.date) {
+      second = first;
+      first = r;
+    } else if (!second || r.date > second.date) {
+      second = r;
+    }
+  }
+  return [first, second];
 }
 
 const PERIODS = { monthly: 12, quarterly: 4, half_yearly: 2, yearly: 1 } as const;
@@ -27,7 +37,20 @@ export function fdValue(fd: {
   date: IsoDate;
 }): Paise {
   const end = fd.maturity && fd.maturity < fd.date ? fd.maturity : fd.date;
-  const t = new Decimal(Math.max(0, daysBetween(fd.start, end))).div(365);
+  const days = Math.max(0, daysBetween(fd.start, end));
+  if (days === 0 || fd.principal === 0) return fd.principal;
+  // Fast float path when safely away from half-paisa rounding ties; falls back to Decimal.pow otherwise.
+  const rateNum = Number(fd.rate);
+  if (fd.principal > 0 && fd.principal < 1e11 && Number.isFinite(rateNum) && rateNum >= 0 && rateNum < 100) {
+    const t = days / 365;
+    const r = rateNum / 100;
+    const raw =
+      fd.compounding === 'simple'
+        ? fd.principal * (1 + r * t)
+        : fd.principal * Math.pow(1 + r / PERIODS[fd.compounding ?? 'quarterly'], t * PERIODS[fd.compounding ?? 'quarterly']);
+    if (Number.isFinite(raw) && Math.abs((raw % 1) - 0.5) > 1e-4) return Math.round(raw);
+  }
+  const t = new Decimal(days).div(365);
   const r = new Decimal(fd.rate).div(100);
   const p = new Decimal(fd.principal);
   if (fd.compounding === 'simple') return p.times(r.times(t).plus(1)).round().toNumber();

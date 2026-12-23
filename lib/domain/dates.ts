@@ -108,12 +108,39 @@ export function addMonths(month: IsoMonth, delta: number): IsoMonth {
   return `${pad(Math.floor(total / 12), 4)}-${pad((total % 12) + 1)}`;
 }
 
-/** Add days to a date. Uses a UTC Date internally so no local timezone can shift it. */
+/** Proleptic Gregorian civil date to integer epoch day (1970-01-01 = 0), zero allocations. */
+function epochDay(date: IsoDate): number {
+  let y =
+    (date.charCodeAt(0) - 48) * 1000 +
+    (date.charCodeAt(1) - 48) * 100 +
+    (date.charCodeAt(2) - 48) * 10 +
+    (date.charCodeAt(3) - 48);
+  const m = (date.charCodeAt(5) - 48) * 10 + (date.charCodeAt(6) - 48);
+  const d = (date.charCodeAt(8) - 48) * 10 + (date.charCodeAt(9) - 48);
+  y -= m <= 2 ? 1 : 0;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  return era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719468;
+}
+
+function fromEpochDay(day: number): IsoDate {
+  const z = day + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365,
+  );
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  return makeDate(yoe + era * 400 + (m <= 2 ? 1 : 0), m, d);
+}
+
+/** Add days to a date using pure Gregorian integer math (timezone-free). */
 export function addDays(date: IsoDate, delta: number): IsoDate {
-  const { year, month, day } = parts(date);
-  const ms = Date.UTC(year, month - 1, day) + delta * 86_400_000;
-  const d = new Date(ms);
-  return makeDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  return fromEpochDay(epochDay(date) + delta);
 }
 
 /** Add months to a date, clamping to the month's last day: 2024-02-29 + 12 → 2025-02-28. */
@@ -125,17 +152,12 @@ export function addMonthsToDate(date: IsoDate, delta: number): IsoDate {
 
 /** Sunday = 0, Saturday = 6, independent of the machine's timezone. */
 export function dayOfWeek(date: IsoDate): number {
-  const { year, month, day } = parts(date);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return (((epochDay(date) + 4) % 7) + 7) % 7;
 }
 
 /** Whole days from `from` to `to`. Negative when `to` is earlier. */
 export function daysBetween(from: IsoDate, to: IsoDate): number {
-  const a = parts(from);
-  const b = parts(to);
-  return Math.round(
-    (Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000,
-  );
+  return epochDay(to) - epochDay(from);
 }
 
 /** Years between two dates on a 365-day year, the convention used for XIRR and FD maths. */

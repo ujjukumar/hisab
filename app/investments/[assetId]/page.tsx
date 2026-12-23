@@ -62,10 +62,15 @@ export default async function HoldingPage({
   const from = periodStart(period, date, yearStart);
   const cadence = seriesCadence(from, date);
   const data = portfolioData(profileId);
-  const changes = PERIODS.map((period) => {
-    const result = investmentPeriodRows(data, period, date, yearStart)
-      .find((r) => r.row.asset.id === id);
-    return { period, gain: result?.gain ?? 0, absolute: result?.absolute ?? null };
+  const ownData = {
+    assets: [row.asset],
+    txns: data.txns.filter((t) => t.assetId === id),
+    prices: data.prices.filter((p) => p.assetId === id),
+    valuations: data.valuations.filter((v) => v.assetId === id),
+  };
+  const changes = PERIODS.map((p) => {
+    const result = investmentPeriodRows(ownData, p, date, yearStart)[0];
+    return { period: p, gain: result?.gain ?? 0, absolute: result?.absolute ?? null };
   });
 
   const { asset, holding } = row;

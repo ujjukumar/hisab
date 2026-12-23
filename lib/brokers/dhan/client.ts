@@ -19,18 +19,6 @@ const IST_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
 
 export class DhanApiError extends Error {}
 
-const dhanProfileSchema = z
-  .object({
-    dhanClientId: z.string().nullable().optional(),
-    tokenValidity: z.string().nullable().optional(),
-    activeSegment: z.string().nullable().optional(),
-    ddpi: z.string().nullable().optional(),
-    mtf: z.string().nullable().optional(),
-    dataPlan: z.string().nullable().optional(),
-    dataValidity: z.string().nullable().optional(),
-  })
-  .passthrough();
-
 const dhanHoldingSchema = z
   .object({
     exchange: z.string().nullable().optional(),
@@ -131,7 +119,6 @@ const dhanGlobalFundLimitSchema = z
   })
   .passthrough();
 
-export type DhanProfile = z.infer<typeof dhanProfileSchema>;
 export type DhanHolding = z.infer<typeof dhanHoldingSchema>;
 export type DhanTrade = z.infer<typeof dhanTradeSchema> & {
   istDate: IsoDate | null;
@@ -328,11 +315,6 @@ export async function calculateDhanMargin(
     ...(payload.triggerPrice !== undefined ? { triggerPrice: payload.triggerPrice } : {}),
   });
   return dhanMarginResultSchema.parse(raw);
-}
-
-export async function getDhanProfile(account: DhanAccountConfig): Promise<DhanProfile> {
-  const raw = await dhanGet(account, '/v2/profile');
-  return dhanProfileSchema.parse(raw);
 }
 
 export async function getDhanHoldings(account: DhanAccountConfig): Promise<DhanHolding[]> {

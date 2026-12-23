@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { AuthError, requireProfileAccess } from '@/lib/auth/session';
+import { guardProfile } from '@/lib/auth/session';
 import { backupsFolder, backupTo } from '@/lib/db/connect';
 import { db, sqlite } from '@/lib/db/client';
 import { ASSET_CLASSES } from '@/lib/domain/assets';
@@ -67,45 +67,33 @@ async function read(
 export async function previewImport(
   formData: FormData,
 ): Promise<{ ok: true; plan: ImportPlan } | ActionFailure> {
-  let profileId: number;
-  try {
-    profileId = (await requireProfileAccess({ write: false })).activeProfile.id;
-  } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
-    throw error;
-  }
-
-  const input = await read(formData);
-  if (!input.ok) return input;
-  return { ok: true, plan: planImport(db, profileId, input.file, input.choices) };
+  return guardProfile(false, async (profileId) => {
+    const input = await read(formData);
+    if (!input.ok) return input;
+    return { ok: true, plan: planImport(db, profileId, input.file, input.choices) };
+  });
 }
 
 /** Import the file's transactions, after a backup. */
 export async function importTransactions(
   formData: FormData,
 ): Promise<{ ok: true; added: number } | ActionFailure> {
-  let profileId: number;
-  try {
-    profileId = (await requireProfileAccess({ write: true })).activeProfile.id;
-  } catch (error) {
-    if (error instanceof AuthError) return failed(error.message);
-    throw error;
-  }
+  return guardProfile(true, async (profileId) => {
+    const input = await read(formData);
+    if (!input.ok) return input;
 
-  const input = await read(formData);
-  if (!input.ok) return input;
+    // Only back up when there is something to import, so a file with problems leaves no stray backup.
+    const plan = planImport(db, profileId, input.file, input.choices);
+    const [problem] = plan.problems;
+    if (problem) return failed(problem);
+    if (!plan.add.length) return failed(NOTHING_NEW);
+    backupTo(sqlite, backupsFolder(), '-pre-import');
 
-  // Only back up when there is something to import, so a file with problems leaves no stray backup.
-  const plan = planImport(db, profileId, input.file, input.choices);
-  const [problem] = plan.problems;
-  if (problem) return failed(problem);
-  if (!plan.add.length) return failed(NOTHING_NEW);
-  backupTo(sqlite, backupsFolder(), '-pre-import');
-
-  const result = applyImport(db, profileId, input.file, input.choices, input.accountId);
-  if (!result.ok) return failed(result.message);
-  revalidatePath('/investments', 'layout');
-  revalidatePath('/money', 'layout');
-  revalidatePath('/');
-  return { ok: true, added: result.added };
+    const result = applyImport(db, profileId, input.file, input.choices, input.accountId);
+    if (!result.ok) return failed(result.message);
+    revalidatePath('/investments', 'layout');
+    revalidatePath('/money', 'layout');
+    revalidatePath('/');
+    return { ok: true, added: result.added };
+  });
 }

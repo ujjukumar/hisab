@@ -16,11 +16,17 @@ import {
   SHORT_MONTHS,
   type IsoDate,
 } from './dates';
-import { accountBalance, type Flow, type OpeningBalance } from './balances';
+import type { Flow, OpeningBalance } from './balances';
 import { formatDate, formatDay } from './format';
-import { fxForDate, usdCentsToPaise } from './fx';
+import { createFxLookup, usdCentsToPaise } from './fx';
 import type { Paise } from './money';
-import { buildPortfolio, type HoldingRow, type PortfolioData } from './portfolio';
+import {
+  advanceCursor,
+  buildPortfolio,
+  createPortfolioCursors,
+  type HoldingRow,
+  type PortfolioData,
+} from './portfolio';
 import { annualReturn, type CashFlow } from './xirr';
 
 export type PerformancePoint = { date: IsoDate; invested: Paise; worth: Paise };
@@ -68,18 +74,25 @@ export function sampleHistoryDates(
   return [...dates].filter((date) => date <= to).sort();
 }
 
-export function performanceSeries(data: PortfolioData, to: IsoDate, from: IsoDate | null = null): PerformancePoint[] {
+export function performanceSeries(
+  data: PortfolioData,
+  to: IsoDate,
+  from: IsoDate | null = null,
+  includeTransactions = false,
+): PerformancePoint[] {
   const first = data.txns.reduce<IsoDate | null>(
     (min, t) => (!min || t.date < min ? t.date : min),
     null,
   );
   if (!first || first > to) return [];
-  return sampleHistoryDates(data, first, to, from).map((date) => {
+  const cursors = createPortfolioCursors(data);
+  return sampleHistoryDates(data, first, to, from, includeTransactions).map((date) => {
     let invested = 0;
     let worth = 0;
-    for (const r of buildPortfolio(data, date)) {
-      invested += r.sold ? 0 : r.holding.cost;
-      worth += r.value;
+    for (const c of cursors) {
+      advanceCursor(c, date);
+      invested += c.sold ? 0 : c.cost;
+      worth += c.value;
     }
     return { date, invested, worth };
   });
@@ -97,7 +110,9 @@ export function netWorthSeries(
   fxRates: ReadonlyMap<IsoDate, string> = new Map(),
 ): NetWorthPoint[] {
   const active = accounts.filter((account) => !account.archived && account.openingDate <= to);
-  const first = [...active.map((account) => account.openingDate), ...data.txns.map((txn) => txn.date)].sort()[0];
+  let first: IsoDate | undefined;
+  for (const a of active) if (!first || a.openingDate < first) first = a.openingDate;
+  for (const t of data.txns) if (!first || t.date < first) first = t.date;
   if (!first || first > to) return [];
   const start = from && from > first ? from : first;
   const dates = new Set<IsoDate>([start, ...sampleHistoryDates(data, first, to, from)]);
@@ -109,15 +124,46 @@ export function netWorthSeries(
       if (flow.date >= start && flow.date <= to) dates.add(flow.date);
     }
   }
+  const cursors = createPortfolioCursors(data);
+  const fxLookup = createFxLookup(fxRates);
+  const sortedFlows = [...flows]
+    .filter((f) => f.date <= to)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const balances = new Map(active.map((a) => [a.id, a.openingBalance]));
+  const byId = new Map(active.map((a) => [a.id, a]));
+  let fi = 0;
+
   return [...dates].sort().map((date) => {
-    const accountValue = active.filter((account) => account.openingDate <= date)
-      .reduce((sum, account) => {
-        const balance = accountBalance(account, flows, date);
-        if (account.currency !== 'USD') return sum + balance;
-        const rate = fxForDate(fxRates, date);
-        return sum + (rate ? usdCentsToPaise(balance, rate) : balance);
-      }, 0);
-    const investments = buildPortfolio(data, date).reduce((sum, row) => sum + row.value, 0);
+    while (fi < sortedFlows.length && sortedFlows[fi]!.date <= date) {
+      const f = sortedFlows[fi++]!;
+      if (f.accountId !== null) {
+        const acct = byId.get(f.accountId);
+        if (acct && f.date >= acct.openingDate) {
+          balances.set(acct.id, balances.get(acct.id)! + (f.type === 'income' ? f.amount : -f.amount));
+        }
+      }
+      if (f.type === 'transfer' && f.toAccountId !== null) {
+        const dest = byId.get(f.toAccountId);
+        if (dest && f.date >= dest.openingDate) {
+          balances.set(dest.id, balances.get(dest.id)! + (f.toAmount ?? f.amount));
+        }
+      }
+    }
+    let accountValue = 0;
+    for (const account of active) {
+      if (account.openingDate > date) continue;
+      const balance = balances.get(account.id)!;
+      if (account.currency !== 'USD') accountValue += balance;
+      else {
+        const rate = fxLookup(date);
+        accountValue += rate ? usdCentsToPaise(balance, rate) : balance;
+      }
+    }
+    let investments = 0;
+    for (const c of cursors) {
+      advanceCursor(c, date);
+      investments += c.value;
+    }
     return { date, accounts: accountValue, investments, worth: accountValue + investments };
   });
 }
@@ -230,17 +276,33 @@ export function investmentPeriodRows(
 ): PeriodRow[] {
   if (period !== '1d') return periodRows(data, periodStart(period, to, yearStartMonth), to);
   const yesterday = addDays(to, -1);
+  // Find each asset's second-latest distinct quote date <= to in a single O(P) pass.
+  const prevDistinct = (rows: readonly { assetId: number; date: IsoDate }[]) => {
+    const top = new Map<number, [IsoDate | null, IsoDate | null]>();
+    for (const r of rows) {
+      if (r.date > to) continue;
+      const cur = top.get(r.assetId);
+      if (!cur) top.set(r.assetId, [r.date, null]);
+      else if (r.date > cur[0]!) {
+        cur[1] = cur[0];
+        cur[0] = r.date;
+      } else if (r.date < cur[0]! && (!cur[1] || r.date > cur[1])) {
+        cur[1] = r.date;
+      }
+    }
+    return top;
+  };
+  const pricePrev = prevDistinct(data.prices);
+  const valPrev = prevDistinct(data.valuations);
   return rowsFrom(data, to, (row) => {
     if (row.sold) return yesterday;
-    const quotes = row.asset.valuation === 'units'
-      ? data.prices
-      : row.asset.valuation === 'manual'
-        ? data.valuations
-        : [];
-    const dates = [...new Set(quotes
-      .filter((quote) => quote.assetId === row.asset.id && quote.date <= to)
-      .map((quote) => quote.date))].sort();
-    return dates.at(-2) ?? yesterday;
+    const map =
+      row.asset.valuation === 'units'
+        ? pricePrev
+        : row.asset.valuation === 'manual'
+          ? valPrev
+          : null;
+    return map?.get(row.asset.id)?.[1] ?? yesterday;
   });
 }
 

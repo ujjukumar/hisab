@@ -77,11 +77,3 @@ export function getDhanAccountSummaries(): DhanAccountSummary[] {
     maskedClientId: maskClientId(acc.clientId),
   }));
 }
-
-export function isDhanConfigured(): boolean {
-  try {
-    return getDhanAccounts().length > 0;
-  } catch {
-    return false;
-  }
-}

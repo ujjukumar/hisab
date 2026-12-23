@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { accountBalance } from '../lib/domain/balances';
 import {
+  createFxLookup,
   fxForDate,
   impliedFxRate,
   paiseToUsdCents,
@@ -32,12 +33,20 @@ describe('fx conversions', () => {
 
   it('uses the latest earlier rate, else the earliest', () => {
     const rates = new Map([
-      ['2026-11-11', '94.6'],
       ['2026-12-21', '92.303'],
+      ['2026-11-11', '94.6'],
     ] as const);
     expect(fxForDate(rates, '2026-12-25')).toBe('92.303');
     expect(fxForDate(rates, '2026-11-01')).toBe('94.6');
     expect(fxForDate(new Map(), '2026-11-01')).toBeNull();
+
+    const lookup = createFxLookup(rates);
+    const strict = createFxLookup(rates, false);
+    expect(lookup('2026-12-25')).toBe('92.303');
+    expect(lookup('2026-11-11')).toBe('94.6');
+    expect(lookup('2026-11-01')).toBe('94.6');
+    expect(strict('2026-11-01')).toBeNull();
+    expect(createFxLookup(new Map())('2026-11-01')).toBeNull();
   });
 });
 
