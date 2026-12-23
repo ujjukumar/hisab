@@ -13,5 +13,6 @@ export const INVESTMENT_TABS: Tab[] = [
   { href: '/investments', label: 'Overview' },
   { href: '/investments/performance', label: 'Performance' },
   { href: '/investments/transactions', label: 'Transactions' },
+  { href: '/investments/capital-gains', label: 'Capital gains' },
   { href: '/investments/orders', label: 'Orders' },
 ];

@@ -107,6 +107,7 @@ export async function saveInvestmentTxn(
       fees: t.fees,
       splitFrom: t.splitFrom,
       splitTo: t.splitTo,
+      platform: t.platform,
       note: t.note,
     };
     if (asset) {

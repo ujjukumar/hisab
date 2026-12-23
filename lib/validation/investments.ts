@@ -2,6 +2,7 @@ import { Decimal } from 'decimal.js';
 import { z } from 'zod';
 import type { InvestmentAction } from '@/lib/db/schema';
 import { ASSET_CLASSES, ASSET_TYPES, COMPOUNDING, CURRENCIES, defaultValuation } from '@/lib/domain/assets';
+import { ASSET_TAX_CATEGORIES } from '@/lib/domain/capitalGains';
 import { isValidDate } from '@/lib/domain/dates';
 import { intradayAmount, moneyMoved, unitsAmount } from '@/lib/domain/holdings';
 import { parsePaise, parsePositivePaise } from '@/lib/domain/money';
@@ -41,6 +42,10 @@ export const assetSchema = z
     name: requiredText(80, 'Give the investment a name.'),
     type: z.enum(ASSET_TYPES, 'Choose the kind of investment.'),
     assetClass: z.enum(ASSET_CLASSES, 'Choose an asset class.'),
+    taxCategory: z.preprocess(
+      (v) => v || null,
+      z.enum(ASSET_TAX_CATEGORIES, 'Choose a valid tax category.').nullable(),
+    ),
     accountRef: optionalText(60),
     symbol: optionalText(40),
     currency: z.preprocess((v) => (v ? v : 'INR'), z.enum(CURRENCIES, 'Choose the currency.')),
@@ -113,6 +118,7 @@ export const investmentTxnSchema = z
     splitFrom: text,
     splitTo: text,
     accountId: optionalId,
+    platform: optionalText(60),
     note: optionalText(200),
   })
   .transform((t, ctx) => {
@@ -198,6 +204,7 @@ export const investmentTxnSchema = z
       splitFrom,
       splitTo,
       accountId,
+      platform: t.platform,
       note: t.note,
     };
   });

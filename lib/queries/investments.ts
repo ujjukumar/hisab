@@ -56,6 +56,7 @@ const txnColumns = {
   usdFees: investmentTransactions.usdFees,
   splitFrom: investmentTransactions.splitFrom,
   splitTo: investmentTransactions.splitTo,
+  platform: investmentTransactions.platform,
 };
 
 function allTxns(profileId: number): (HoldingTxn & { assetId: number })[] {
@@ -187,6 +188,7 @@ export type AssetOption = Pick<
   | 'name'
   | 'type'
   | 'assetClass'
+  | 'taxCategory'
   | 'valuation'
   | 'symbol'
   | 'currency'
@@ -217,6 +219,7 @@ export function assetOptions(profileId: number): AssetOption[] {
     name: r.asset.name,
     type: r.asset.type,
     assetClass: r.asset.assetClass,
+    taxCategory: r.asset.taxCategory,
     valuation: r.asset.valuation,
     symbol: r.asset.symbol,
     currency: r.asset.currency,
@@ -307,6 +310,7 @@ export type InvTxnRow = HoldingTxn & {
   usdPrice: string | null;
   usdAmount: number | null;
   usdFees: number | null;
+  platform: string | null;
   note: string | null;
   syncStatus: 'provisional' | 'settled' | null;
   /** Units held after this transaction; null for manual and FD assets. */

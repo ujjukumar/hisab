@@ -16,6 +16,11 @@ import {
   defaultAssetClass,
   type AssetType,
 } from '@/lib/domain/assets';
+import {
+  ASSET_TAX_CATEGORIES,
+  inferAssetTaxCategory,
+  TAX_CATEGORY_LABELS,
+} from '@/lib/domain/capitalGains';
 import { today } from '@/lib/domain/dates';
 import { formatAmount, formatDate, formatINR, formatUSD } from '@/lib/domain/format';
 import { unitsAmount } from '@/lib/domain/holdings';
@@ -75,6 +80,22 @@ export function AssetFields({
       </FieldPair>
       {error('type')}
       {error('assetClass')}
+      <SelectField
+        label="Tax category (optional)"
+        name="taxCategory"
+        defaultValue={asset?.taxCategory ?? ''}
+        {...describe('taxCategory')}
+      >
+        <option value="">
+          Automatic ({TAX_CATEGORY_LABELS[inferAssetTaxCategory({ type, assetClass: asset?.assetClass ?? defaultAssetClass(type), currency: asset?.currency ?? 'INR' })]})
+        </option>
+        {ASSET_TAX_CATEGORIES.map((c) => (
+          <option key={c} value={c}>
+            {TAX_CATEGORY_LABELS[c]}
+          </option>
+        ))}
+      </SelectField>
+      {error('taxCategory')}
       <TextField
         label="Folio, demat or account number (optional)"
         name="accountRef"

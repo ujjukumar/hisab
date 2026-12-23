@@ -293,6 +293,17 @@ export function TxnForm({
       )}
 
       <TextField
+        label="Platform or broker (optional)"
+        name="platform"
+        autoComplete="off"
+        maxLength={60}
+        placeholder="e.g. Zerodha, Dhan"
+        defaultValue={row?.platform ?? ''}
+        {...describe('platform')}
+      />
+      {error('platform')}
+
+      <TextField
         label="Note (optional)"
         name="note"
         autoComplete="off"
