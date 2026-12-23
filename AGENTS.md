@@ -9,7 +9,7 @@ The live install is the VM `ujju@myvm`, in `/home/ujju/hisaab`. Connect with
 `ssh ujju@myvm -i "C:\Users\ujju\.ssh\myvm_ssh_key.pem"`. The Raspberry Pi is not used
 for Hisaab. [README.md](README.md#deployment-on-the-vm) has the details.
 
-- Node 24 on the VM comes from `/home/ujju/.local/opt/node24/bin`.
+- Node 26 on the VM comes from `/home/ujju/.local/opt/node26/bin`.
 - The live app is `hisaab.service` on `127.0.0.1:8787`, served on the tailnet at
   `https://myvm.tail276cc3.ts.net`. Its database is `data/finance.db` and holds the
   owner's real data: never open, query, quote or copy it. For UI checks, run
@@ -39,7 +39,7 @@ relative imports inside them need explicit `.ts` extensions.
 - `.gitignore` covers `data/`, `*.db`, `*.db-wal`, `*.db-shm`, `.env*`.
 - The only network use is `npm install`, the build-time font download and, while the app runs, AMFI's NAV files and NSE's and BSE's bhavcopy for automatic prices, plus Yahoo Finance for a benchmark index's daily closes (`lib/feeds.ts`, the only file that may go online). The market files are whole-market: nothing about the owner's holdings is sent. Yahoo Finance only learns which index is being compared and from what date. The owner can switch feeds off in Settings. Add no other external request.
 - The database path comes from `DATABASE_PATH` (default `./data/finance.db`). Create the folder if it's missing.
-- Node.js 24+ supplies SQLite through `node:sqlite`; use Drizzle's `node-sqlite` driver. Drizzle ORM and Kit are pinned to matching 1.0 RC versions. Back up an existing database before upgrading legacy migration history, even when no schema SQL is pending.
+- Node.js 26+ supplies SQLite through `node:sqlite`; use Drizzle's `node-sqlite` driver. Drizzle ORM and Kit are pinned to matching 1.0 RC versions. Back up an existing database before upgrading legacy migration history, even when no schema SQL is pending.
 - **Never commit anything in `data/`. Never use real personal financial data anywhere in the repo** — not in seed files, fixtures, tests, screenshots or commit messages. All sample data is invented.
 - Do not copy any third-party logo, name, image or asset.
 

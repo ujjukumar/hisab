@@ -2,7 +2,7 @@
 
 Quick reference for interacting with **Dhan** (trade sync, holdings, fund limits, ledger, and order placement) and **Upstox** (live & historical stock/ETF prices) in Hisaab.
 
-> Never commit `.env*`, `.cache/`, or `data/`. On `myvm`, Node 24 is at `/home/ujju/.local/opt/node24/bin/node` and the app lives in `/home/ujju/hisaab`.
+> Never commit `.env*`, `.cache/`, or `data/`. On `myvm`, Node 26 is at `/home/ujju/.local/opt/node26/bin/node` and the app lives in `/home/ujju/hisaab`.
 
 ---
 
