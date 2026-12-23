@@ -14,6 +14,7 @@ function asset(overrides: Partial<Asset> & Pick<Asset, 'type' | 'valuation' | 's
     profileId: 1,
     name: 'Test Asset',
     assetClass: 'equity',
+    taxCategory: null,
     currency: 'INR',
     navStartDate: null,
     accountRef: null,

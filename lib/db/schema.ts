@@ -180,6 +180,7 @@ export const investmentTransactions = sqliteTable(
     splitFrom: integer('split_from'),
     splitTo: integer('split_to'),
     note: text('note'),
+    platform: text('platform'),
     source: text('source'),
     externalId: text('external_id'),
     syncStatus: text('sync_status', { enum: ['provisional', 'settled'] }),
@@ -289,6 +290,17 @@ export const assets = sqliteTable(
       ],
     }).notNull(),
     assetClass: text('asset_class', { enum: ['equity', 'debt', 'gold', 'other'] }).notNull(),
+    taxCategory: text('tax_category', {
+      enum: [
+        'equity_listed',
+        'debt_mf',
+        'gold_etf',
+        'gold_physical',
+        'foreign_equity',
+        'fno',
+        'exempt_or_na',
+      ],
+    }),
     valuation: text('valuation', { enum: ['units', 'manual', 'fd'] }).notNull(),
     symbol: text('symbol'),
     /** The currency a unit price is quoted in; INR prices come from AMFI/NSE, USD from Yahoo. */

@@ -102,7 +102,11 @@ describe('database', () => {
     expect(tables).not.toContain('tax_years');
     expect(tables.filter((name) => name.startsWith('sms_'))).toEqual([]);
     expect([...TABLES]).toHaveLength(17);
-    expect((conn.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get() as { n: number }).n).toBe(20);
+    expect((conn.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get() as { n: number }).n).toBe(21);
+    const assetCols = (conn.sqlite.prepare('PRAGMA table_info(assets)').all() as { name: string }[]).map((r) => r.name);
+    const invCols = (conn.sqlite.prepare('PRAGMA table_info(investment_transactions)').all() as { name: string }[]).map((r) => r.name);
+    expect(assetCols).toContain('tax_category');
+    expect(invCols).toContain('platform');
   });
 
   it('deletes a transaction and puts it back with the same id', async () => {
@@ -318,7 +322,7 @@ describe('database', () => {
         (migrated.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get() as {
           n: number;
         }).n,
-      ).toBe(20);
+      ).toBe(21);
       const find = (table: string, column: string, value: string) =>
         (
           migrated!.sqlite
@@ -491,7 +495,7 @@ describe('database', () => {
       const s = migrated.sqlite;
       expect(
         (s.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get() as { n: number }).n,
-      ).toBe(20);
+      ).toBe(21);
       expect(s.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
       expect(
         (s.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check,
