@@ -622,7 +622,6 @@
           <button type="button" data-job-filter="backfill" aria-pressed="false" class="btn">Backfill</button>
           <button type="button" data-job-filter="refresh" aria-pressed="false" class="btn">Refresh</button>
           <button type="button" data-job-filter="dhan" aria-pressed="false" class="btn">Dhan</button>
-          <button type="button" data-job-filter="import" aria-pressed="false" class="btn">VR Import</button>
         </div>
         <button id="zoom-out-btn" class="btn btn-sq" type="button" aria-label="Zoom out">−</button>
         <span id="zoom-readout" class="zoom-readout mono">100%</span>
@@ -686,12 +685,12 @@
     <section class="card inventory" aria-label="Codebase inventory">
       <h2>Verified codebase footprint (excl. migrations &amp; tests)</h2>
       <div class="inv-grid">
-        <div class="inv-cell"><div class="muted">app/ routes &amp; UI</div><strong class="mono">45 files</strong><span class="muted mono">~4,730 lines</span></div>
-        <div class="inv-cell"><div class="muted">components/</div><strong class="mono">64 files</strong><span class="muted mono">~11,742 lines</span></div>
-        <div class="inv-cell"><div class="muted">lib/actions/</div><strong class="mono">19 files</strong><span class="muted mono">5,244 lines</span></div>
-        <div class="inv-cell"><div class="muted">lib/domain/</div><strong class="mono">18 files</strong><span class="muted mono">4,400 lines</span></div>
-        <div class="inv-cell"><div class="muted">lib/brokers/dhan/</div><strong class="mono">11 files</strong><span class="muted mono">2,684 lines</span></div>
-        <div class="inv-cell"><div class="muted">queries / auth / db</div><strong class="mono">21 files</strong><span class="muted mono">4,420 lines</span></div>
+        <div class="inv-cell"><div class="muted">app/ routes &amp; UI</div><strong class="mono">50 files</strong><span class="muted mono">4,843 lines</span></div>
+        <div class="inv-cell"><div class="muted">components/</div><strong class="mono">63 files</strong><span class="muted mono">~11,572 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/actions/</div><strong class="mono">17 files</strong><span class="muted mono">5,018 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/domain/</div><strong class="mono">17 files</strong><span class="muted mono">4,184 lines</span></div>
+        <div class="inv-cell"><div class="muted">lib/brokers/dhan/</div><strong class="mono">11 files</strong><span class="muted mono">2,673 lines</span></div>
+        <div class="inv-cell"><div class="muted">queries / auth / db</div><strong class="mono">20 files</strong><span class="muted mono">4,223 lines</span></div>
       </div>
     </section>
   </main>
@@ -743,8 +742,8 @@
             {
               id: 'sys-next', x: 260, y: 284, w: 225, h: 98, accent: 'entry',
               title: 'Next.js 16 App', sub: 'RSC Pages · Actions · APIs', badge: 'Server',
-              files: ['app/ (45 files)', 'components/ (64 files)', 'docs/architecture.html', 'next.config.ts'],
-              desc: 'App Router renders React Server Components directly from lib/queries, handles mutations through 19 Server Action modules, serves CSV/ZIP/.db exports and this offline site map from app/api/*.',
+              files: ['app/ (50 files)', 'components/ (63 files)', 'docs/architecture.html', 'next.config.ts'],
+              desc: 'App Router renders React Server Components directly from lib/queries, handles mutations through 17 Server Action modules, serves CSV/ZIP/.db exports and this offline site map from app/api/*.',
               details: ['serverActions.bodySizeLimit = 30mb (backup restore caps at 25 MB)', 'Local bundled fonts via next/font/google (Funnel Sans / Display)', 'Custom SVG charts — no charting library']
             },
             {
@@ -845,14 +844,15 @@
           title: 'Pages & API routes',
           subtitle: 'Every app/ screen and route handler, grouped by section, wired to the queries/actions powering it.',
           width: 1180,
-          height: 820,
+          height: 948,
           zones: [
             { x: 20, y: 20, w: 235, h: 775, label: 'Auth, Core & Utility' },
             { x: 280, y: 20, w: 260, h: 355, label: 'Money Section' },
             { x: 280, y: 400, w: 260, h: 395, label: 'Investments Section' },
             { x: 565, y: 20, w: 280, h: 495, label: 'API Routes (app/api/*)' },
             { x: 565, y: 540, w: 280, h: 255, label: 'Shared Shell & Drawers' },
-            { x: 870, y: 20, w: 290, h: 775, label: 'Data & Action Hubs' },
+            { x: 870, y: 20, w: 290, h: 907, label: 'Data & Action Hubs' },
+            { x: 20, y: 815, w: 825, h: 112, label: 'Settings Section (app/settings/* — 5 role-aware tabs)' },
           ],
           nodes: [
             { id: 'rt-setup', x: 38, y: 56, w: 200, h: 52, accent: 'auth', title: '/setup', sub: 'First-user setup', badge: 'Public', files: ['app/setup/page.tsx (28L)'], desc: 'Creates the initial admin account when no users exist yet; otherwise redirects to /login.', details: ['Calls lib/auth/session & AuthForm'] },
@@ -861,10 +861,15 @@
             { id: 'rt-home', x: 38, y: 256, w: 200, h: 64, accent: 'entry', title: '/ (Dashboard)', sub: 'Net worth · Month · Attention', badge: 'Page', files: ['app/page.tsx (428L)', 'app/_dashboard/NetWorthCard.tsx', 'app/_dashboard/MonthSoFarCard.tsx'], desc: 'Main overview showing net worth series, liquidity, grouped accounts, month-so-far pace, budgets, and attention strip.', details: ['Reads budgets, investments, money, settings'] },
             { id: 'rt-family', x: 38, y: 336, w: 200, h: 56, accent: 'entry', title: '/family', sub: 'Household rollup', badge: 'Page', files: ['app/family/page.tsx (117L)'], desc: 'Aggregates balances and portfolio totals across profiles the current user can view.', details: ['Reads lib/queries/family & money', 'Supports /api/export/family'] },
             { id: 'rt-reports', x: 38, y: 408, w: 200, h: 56, accent: 'entry', title: '/reports', sub: 'Trends & category breakdown', badge: 'Page', files: ['app/reports/page.tsx (240L)'], desc: 'Monthly income/expense/savings bar charts and drill-down category tables.', details: ['Reads lib/queries/reports & money'] },
-            { id: 'rt-settings', x: 38, y: 480, w: 200, h: 62, accent: 'entry', title: '/settings', sub: 'Users · Profiles · Prices · Backup', badge: 'Page', files: ['app/settings/page.tsx (323L)'], desc: 'Manages profile settings, users/memberships, benchmarks, automatic price feeds, backfill job, Upstox/Dhan status, and backup/restore.', details: ['Checks isUpstoxConfigured() & Dhan sync status'] },
-            { id: 'rt-sitemap', x: 38, y: 558, w: 200, h: 54, accent: 'domain', title: '/site-map', sub: 'Interactive architecture map', badge: 'Page', files: ['app/site-map/page.tsx', 'app/site-map/page.module.css'], desc: 'Zero-client-JS Server Component that embeds /api/site-map in an iframe with a full-screen link.', details: ['Auth-gated via requirePageSession()', 'Zero bundle impact on other tabs'] },
-            { id: 'rt-devui', x: 38, y: 628, w: 200, h: 50, accent: 'domain', title: '/dev/ui', sub: 'Design system showcase', badge: 'Dev', files: ['app/dev/ui/page.tsx (30L)', 'Showcase.tsx', 'Interactive.tsx'], desc: 'Dev-only component gallery using invented sample fixtures (404 in production).', details: ['Helps inspect CSS tokens & states'] },
-            { id: 'rt-sw', x: 38, y: 694, w: 200, h: 50, accent: 'domain', title: '/sw.js', sub: 'Retires legacy worker', badge: 'Route', files: ['app/sw.js/route.ts (21L)'], desc: 'Serves a tiny self-unregistering script that deletes old Cache Storage entries. Hisaab uses no service worker.', details: ['Cache-Control: no-store'] },
+            { id: 'rt-sitemap', x: 38, y: 484, w: 200, h: 54, accent: 'domain', title: '/site-map', sub: 'Interactive architecture map', badge: 'Page', files: ['app/site-map/page.tsx', 'app/site-map/page.module.css'], desc: 'Zero-client-JS Server Component that embeds /api/site-map in an iframe with a full-screen link.', details: ['Auth-gated via requirePageSession()', 'Zero bundle impact on other tabs'] },
+            { id: 'rt-devui', x: 38, y: 554, w: 200, h: 50, accent: 'domain', title: '/dev/ui', sub: 'Design system showcase', badge: 'Dev', files: ['app/dev/ui/page.tsx (30L)', 'Showcase.tsx', 'Interactive.tsx'], desc: 'Dev-only component gallery using invented sample fixtures (404 in production).', details: ['Helps inspect CSS tokens & states'] },
+            { id: 'rt-sw', x: 38, y: 620, w: 200, h: 50, accent: 'domain', title: '/sw.js', sub: 'Retires legacy worker', badge: 'Route', files: ['app/sw.js/route.ts (21L)'], desc: 'Serves a tiny self-unregistering script that deletes old Cache Storage entries. Hisaab uses no service worker.', details: ['Cache-Control: no-store'] },
+
+            { id: 'rt-set-gen', x: 38, y: 853, w: 150, h: 56, accent: 'entry', title: '/settings', sub: 'Prefs · Display · About', badge: 'Tab', files: ['app/settings/layout.tsx (36L)', 'app/settings/page.tsx (105L)'], desc: 'General tab: active profile FY/FD preferences, owner profile card (non-admin), top-bar display note, and admin About details.', details: ['Shared layout shows role-aware Tabs'] },
+            { id: 'rt-set-acc', x: 198, y: 853, w: 150, h: 56, accent: 'auth', title: '/settings/account', sub: 'Password · Devices', badge: 'Tab', files: ['app/settings/account/page.tsx (34L)', 'components/SettingsForms/SettingsForms.tsx'], desc: 'Account & security tab with role tag, ChangePasswordDrawer, and Sign out other devices.', details: ['Available to all signed-in users'] },
+            { id: 'rt-set-hh', x: 358, y: 853, w: 150, h: 56, accent: 'auth', title: '/settings/household', sub: 'Profiles · Family', badge: 'Admin', files: ['app/settings/household/page.tsx (29L)', 'components/FamilySettings/FamilySettings.tsx'], desc: 'Admin-only profiles and family logins management with Add/Edit drawers.', details: ['Non-admins redirect to /settings'] },
+            { id: 'rt-set-mkt', x: 518, y: 853, w: 150, h: 56, accent: 'ext', title: '/settings/market-data', sub: 'Prices · Bench · Feeds', badge: 'Admin', files: ['app/settings/market-data/page.tsx (136L)'], desc: 'Admin-only hub for automatic prices, backfill job, benchmarks counter/toggles, Upstox status tag, and Dhan accounts.', details: ['Checks isUpstoxConfigured() & getDhanSyncStatus()'] },
+            { id: 'rt-set-data', x: 678, y: 853, w: 150, h: 56, accent: 'db', title: '/settings/data', sub: 'Backup · Export · Reset', badge: 'Tab', files: ['app/settings/data/page.tsx (91L)'], desc: 'Backup & CSV export plus admin-only Restore & reset caution card with confirmation drawers.', details: ['Redirects if no profile & non-admin'] },
 
             { id: 'rt-money-tx', x: 298, y: 62, w: 224, h: 60, accent: 'entry', title: '/money', sub: 'Transactions ledger', badge: 'Tab', files: ['app/money/page.tsx (233L)', 'app/money/layout.tsx (53L)', 'app/money/stats.ts'], desc: 'Filterable, sortable cashflow ledger with transfer & investment links and add/edit drawer.', details: ['Shared layout provides TransactionDrawer & MONEY_TABS'] },
             { id: 'rt-money-budgets', x: 298, y: 140, w: 224, h: 56, accent: 'entry', title: '/money/budgets', sub: 'Monthly category limits', badge: 'Tab', files: ['app/money/budgets/page.tsx (37L)'], desc: 'Month picker + budget bars with carry-forward start_month rules and undoable saves.', details: ['Uses lib/queries/budgets'] },
@@ -877,7 +882,7 @@
             { id: 'rt-inv-cg', x: 298, y: 624, w: 224, h: 50, accent: 'entry', title: '/investments/capital-gains', sub: 'FY realized gains (FIFO)', badge: 'Tab', files: ['app/investments/(tabs)/capital-gains/page.tsx (194L)'], desc: 'Indian FY capital gains report grouped by tax category (listed equity, debt MF, gold, foreign, F&O).', details: ['Powered by 1,301-line lib/domain/capitalGains.ts'] },
             { id: 'rt-inv-orders', x: 298, y: 684, w: 224, h: 46, accent: 'ext', title: '/investments/orders', sub: 'Live Dhan order book', badge: 'Tab', files: ['app/investments/(tabs)/orders/page.tsx (41L)'], desc: 'Owner/admin-only trading panel: funds, static IP, regular/slice/forever/super orders, margin preview & audit log.', details: ['Calls lib/actions/dhanOrders'] },
             { id: 'rt-inv-detail', x: 298, y: 740, w: 108, h: 42, accent: 'entry', title: '/[assetId]', sub: 'Asset page', badge: 'Page', files: ['app/investments/[assetId]/page.tsx (221L)'], desc: 'Single-asset chart, holding stats, price history, manual valuation, and transactions.', details: ['Supports FD, manual, and unit-based assets'] },
-            { id: 'rt-inv-import', x: 414, y: 740, w: 108, h: 42, accent: 'ext', title: '/import', sub: 'VR + Dhan', badge: 'Page', files: ['app/investments/import/page.tsx (83L)'], desc: 'Value Research .xls importer and Dhan EOD/live trade sync preview & commit panel.', details: ['Also shows Upstox backfill status'] },
+            { id: 'rt-inv-import', x: 414, y: 740, w: 108, h: 42, accent: 'ext', title: '/import', sub: 'Dhan sync', badge: 'Page', files: ['app/investments/import/page.tsx (71L)'], desc: 'Dhan EOD/live trade sync preview & commit panel.', details: ['Value Research .xls importer removed', 'Also shows Upstox backfill status'] },
 
             { id: 'api-backup', x: 584, y: 56, w: 242, h: 50, accent: 'db', title: 'POST /api/backup', sub: 'Save & download .db copy', badge: 'Admin API', files: ['app/api/backup/route.ts (34L)'], desc: 'Rate-limited (10s) VACUUM INTO backup that saves under data/backups and streams the SQLite file.', details: ['Admin-only + proxy.ts cross-site block'] },
             { id: 'api-sitemap', x: 584, y: 116, w: 242, h: 50, accent: 'domain', title: 'GET /api/site-map', sub: 'Serves docs/architecture.html', badge: 'Auth API', files: ['app/api/site-map/route.ts', 'docs/architecture.html'], desc: 'Reads docs/architecture.html lazily on demand so it stays offline, single-source, and adds zero bundle weight.', details: ['requireAuth() + Cache-Control: no-store + nosniff'] },
@@ -892,9 +897,9 @@
             { id: 'sh-charts', x: 584, y: 722, w: 242, h: 54, accent: 'client', title: 'Charts & DataTable', sub: 'Line · Bar · Donut · Pace · Return', badge: 'UI Kit', files: ['components/charts/* (10 files)', 'components/DataTable/*'], desc: 'Custom responsive SVG charts (ResizeObserver + hover tips + drag range) and sortable accessible tables.', details: ['Zero external chart libraries'] },
 
             { id: 'hub-money', x: 890, y: 120, w: 250, h: 80, accent: 'data', title: 'Money Queries & Actions', sub: 'money · budgets · reports · family', badge: 'Server', files: ['lib/queries/{money,budgets,reports,family}.ts', 'lib/actions/{accounts,categories,budgets,transactions}.ts'], desc: 'Handles balances, transactions, cross-currency transfers, monthly budgets, reports, and household rollups.', details: ['Revalidates /, /money, /reports, /family'] },
-            { id: 'hub-inv', x: 890, y: 280, w: 250, h: 90, accent: 'data', title: 'Investment Queries & Actions', sub: 'portfolio · returns · gains · prices', badge: 'Server', files: ['lib/queries/{investments,capitalGains,benchmarks,imports}.ts', 'lib/actions/{investments,imports,prices,priceJob,benchmarks}.ts'], desc: 'Valuations, holdings, XIRR/TWR, FIFO capital gains, VR .xls imports, price jobs, and benchmark history.', details: ['Revalidates /investments layout, /money, /'] },
+            { id: 'hub-inv', x: 890, y: 280, w: 250, h: 90, accent: 'data', title: 'Investment Queries & Actions', sub: 'portfolio · returns · gains · prices', badge: 'Server', files: ['lib/queries/{investments,capitalGains,benchmarks}.ts', 'lib/actions/{investments,prices,priceJob,benchmarks}.ts'], desc: 'Valuations, holdings, XIRR/TWR, FIFO capital gains, price jobs, and benchmark history.', details: ['Revalidates /investments layout, /money, /settings layout, /'] },
             { id: 'hub-broker', x: 890, y: 460, w: 250, h: 78, accent: 'ext', title: 'Dhan Sync & Orders Actions', sub: 'dhanSync.ts · dhanOrders.ts', badge: 'Broker', files: ['lib/actions/dhanSync.ts (1,078L)', 'lib/actions/dhanOrders.ts (604L)'], desc: 'Trade preview/commit/reconcile (Indian + US + F&O) and live order book/place/modify/cancel.', details: ['Uses lib/brokers/dhan/*'] },
-            { id: 'hub-admin', x: 890, y: 615, w: 250, h: 80, accent: 'auth', title: 'Auth, Users & Settings', sub: 'session · profiles · settings · db', badge: 'Admin', files: ['lib/auth/* (6 files)', 'lib/queries/{profiles,settings}.ts', 'lib/actions/{auth,users,profiles,settings}.ts'], desc: 'Authentication, RBAC (admin/member + owner/editor/viewer), profile switching, settings, and backup/restore.', details: ['Uses scrypt password hashing & SHA-256 session hashes'] },
+            { id: 'hub-admin', x: 890, y: 615, w: 250, h: 80, accent: 'auth', title: 'Auth, Users & Settings', sub: 'session · profiles · settings · db', badge: 'Admin', files: ['lib/auth/* (6 files)', 'lib/queries/{profiles,settings}.ts', 'lib/actions/{auth,users,profiles,settings}.ts'], desc: 'Authentication, RBAC (admin/member + owner/editor/viewer), profile switching, 5-tab settings, and backup/restore.', details: ['Uses scrypt password hashing & SHA-256 session hashes'] },
           ],
           edges: [
             { from: 'rt-setup', to: 'hub-admin' },
@@ -905,9 +910,12 @@
             { from: 'rt-family', to: 'hub-money' },
             { from: 'rt-reports', to: 'hub-money' },
             { from: 'rt-reports', to: 'sh-charts' },
-            { from: 'rt-settings', to: 'hub-admin' },
-            { from: 'rt-settings', to: 'hub-inv' },
-            { from: 'rt-settings', to: 'hub-broker', dashed: true },
+            { from: 'rt-set-gen', to: 'hub-admin' },
+            { from: 'rt-set-acc', to: 'hub-admin' },
+            { from: 'rt-set-hh', to: 'hub-admin' },
+            { from: 'rt-set-mkt', to: 'hub-inv' },
+            { from: 'rt-set-mkt', to: 'hub-broker', dashed: true },
+            { from: 'rt-set-data', to: 'hub-admin' },
             { from: 'rt-sitemap', to: 'api-sitemap' },
             { from: 'rt-sitemap', to: 'hub-admin' },
             { from: 'api-sitemap', to: 'hub-admin' },
@@ -961,18 +969,18 @@
 
             { id: 'fl-val', x: 428, y: 72, w: 171, h: 74, accent: 'domain', title: 'lib/validation/*', sub: 'Zod v4 schemas', badge: '3 files', files: ['lib/validation/money.ts (158L)', 'investments.ts (213L)', 'family.ts (36L)'], desc: 'Validates every Server Action input (IDs, ISO dates, paise conversion, decimals, cross-field rules) and shapes ActionResult / fieldErrors.', details: ['407 lines total'] },
             { id: 'fl-act-core', x: 428, y: 172, w: 171, h: 86, accent: 'entry', title: 'Core Money Actions', sub: 'txns · accts · budgets', badge: '4 files', files: ['lib/actions/transactions.ts', 'accounts.ts', 'budgets.ts', 'categories.ts'], desc: 'Transactional CRUD with undo snapshots (lib/undo.ts) and revalidatePath() across affected routes.', details: ['Enforces profileId ownership on every row'] },
-            { id: 'fl-act-inv', x: 428, y: 284, w: 171, h: 98, accent: 'entry', title: 'Inv / Price Actions', sub: 'inv · imports · prices · bench', badge: '9 files', files: ['investments.ts', 'imports.ts', 'applyImport.ts', 'prices.ts', 'priceDownloads.ts', 'priceJob.ts', 'priceJobStore.ts', 'applyPrices.ts', 'benchmarks.ts'], desc: 'Investment CRUD, batched 200-row price inserts, Value Research imports (with pre-import backup), benchmark fills, and background daily backfill.', details: ['Revalidates /investments layout, /money, /settings, /'] },
+            { id: 'fl-act-inv', x: 428, y: 284, w: 171, h: 98, accent: 'entry', title: 'Inv / Price Actions', sub: 'inv · prices · bench', badge: '7 files', files: ['investments.ts', 'prices.ts', 'priceDownloads.ts', 'priceJob.ts', 'priceJobStore.ts', 'applyPrices.ts', 'benchmarks.ts'], desc: 'Investment CRUD, batched 200-row price inserts, benchmark fills, and background daily backfill.', details: ['Revalidates /investments layout, /money, /settings layout, /'] },
             { id: 'fl-act-dhan', x: 428, y: 408, w: 171, h: 82, accent: 'ext', title: 'Broker Actions', sub: 'dhanSync · dhanOrders', badge: '2 files', files: ['lib/actions/dhanSync.ts (1,078L)', 'lib/actions/dhanOrders.ts (604L)'], desc: 'Reconciles/imports Dhan Indian + US + F&O trades with oversell & dedup guards; executes owner/admin-only live orders and audits them.', details: ['Calls lib/brokers/dhan/*'] },
             { id: 'fl-act-adm', x: 428, y: 516, w: 171, h: 82, accent: 'auth', title: 'Auth / Admin Actions', sub: 'auth · users · profiles · settings', badge: '4 files', files: ['lib/actions/auth.ts', 'users.ts', 'profiles.ts', 'settings.ts'], desc: 'Login/logout/setup, user & membership management, profile switching, preferences, DB restore, and wipe/reset.', details: ['Backup restore runs integrity + FK checks'] },
 
-            { id: 'fl-queries', x: 652, y: 120, w: 153, h: 122, accent: 'data', title: 'lib/queries/*', sub: '10 read modules (2,488L)', badge: 'Queries', files: ['money.ts (541L)', 'investments.ts (535L)', 'family.ts (430L)', 'reports.ts', 'capitalGains.ts', 'imports.ts', 'budgets.ts', 'benchmarks.ts', 'profiles.ts', 'settings.ts'], desc: 'Preloads profile rows efficiently and passes them into pure domain functions. Risk note: reports.ts currently sums SQL transactions.amount without converting USD rows to INR.', details: ['Server-only DB reads'] },
+            { id: 'fl-queries', x: 652, y: 120, w: 153, h: 122, accent: 'data', title: 'lib/queries/*', sub: '9 read modules (2,301L)', badge: 'Queries', files: ['money.ts (541L)', 'investments.ts (535L)', 'family.ts (430L)', 'reports.ts', 'capitalGains.ts', 'budgets.ts', 'benchmarks.ts', 'profiles.ts', 'settings.ts'], desc: 'Preloads profile rows efficiently and passes them into pure domain functions. Risk note: reports.ts currently sums SQL transactions.amount without converting USD rows to INR.', details: ['Server-only DB reads'] },
             { id: 'fl-dom-money', x: 652, y: 274, w: 153, h: 102, accent: 'domain', title: 'Domain: Money & Dates', sub: 'paise · fx · balances · budgets', badge: 'Pure math', files: ['dates.ts (215L)', 'money.ts (64L)', 'fx.ts (185L)', 'balances.ts (70L)', 'budgets.ts (87L)', 'format.ts (210L)', 'attention.ts (180L)'], desc: 'Pure TypeScript math with zero DB/network access. Branch-free Gregorian date arithmetic and binary-search FX lookup.', details: ['Tested in tests/{dates,fx,money,balances,budgets,format}.test.ts'] },
-            { id: 'fl-dom-inv', x: 652, y: 406, w: 153, h: 122, accent: 'domain', title: 'Domain: Portfolio Math', sub: 'holdings · XIRR · FIFO gains', badge: 'Pure math', files: ['capitalGains.ts (1,301L)', 'performance.ts (395L)', 'priceFeeds.ts (318L)', 'returns.ts (280L)', 'portfolio.ts (279L)', 'holdings.ts (234L)', 'valueResearch.ts (209L)', 'assets.ts', 'valuation.ts', 'xirr.ts', 'benchmarks.ts'], desc: 'decimal.js unit/price math, incremental portfolio cursors, fdValue fast path, XIRR Newton solver, Indian FY FIFO capital gains, and AMFI/NSE/Yahoo parsers.', details: ['18 files total across lib/domain/'] },
+            { id: 'fl-dom-inv', x: 652, y: 406, w: 153, h: 122, accent: 'domain', title: 'Domain: Portfolio Math', sub: 'holdings · XIRR · FIFO gains', badge: 'Pure math', files: ['capitalGains.ts (1,301L)', 'performance.ts (395L)', 'priceFeeds.ts (327L)', 'returns.ts (280L)', 'portfolio.ts (279L)', 'holdings.ts (234L)', 'assets.ts', 'valuation.ts', 'xirr.ts', 'benchmarks.ts'], desc: 'decimal.js unit/price math, incremental portfolio cursors, fdValue fast path, XIRR Newton solver, Indian FY FIFO capital gains, and AMFI/NSE/Yahoo parsers (incl. parseDmyDate).', details: ['17 files total across lib/domain/'] },
 
             { id: 'fl-db', x: 856, y: 120, w: 145, h: 112, accent: 'db', title: 'lib/db/*', sub: 'client · connect · schema', badge: '5 files', files: ['lib/db/client.ts', 'connect.ts (382L)', 'schema.ts (473L)', 'defaults.ts', 'transaction.ts'], desc: 'Wraps node:sqlite DatabaseSync with Drizzle 1.0.0-rc.6, enforces WAL/FK/memory pragmas, auto-backs up & runs migrations.', details: ['951 lines excl. migration snapshots'] },
             { id: 'fl-dhan-lib', x: 856, y: 266, w: 145, h: 96, accent: 'ext', title: 'lib/brokers/dhan/*', sub: 'auth · totp · client · mapper', badge: '11 files', files: ['client.ts', 'orders.ts', 'orderSchemas.ts', 'mapper.ts (609L)', 'auth.ts', 'totp.ts', 'config.ts', 'assetResolver.ts', 'instrumentCache.ts', 'instruments.ts', 'usTrades.ts'], desc: 'Encapsulates Dhan REST protocol, TOTP token minting, Indian/US scrip CSV caching, order Zod builders, and trade mapping.', details: ['2,684 lines total'] },
             { id: 'fl-feeds', x: 856, y: 394, w: 145, h: 86, accent: 'ext', title: 'lib/feeds*', sub: 'AMFI · NSE · BSE · Yahoo · Upstox', badge: '2 files', files: ['lib/feeds.ts (339L)', 'lib/feeds/upstox.ts (340L)'], desc: 'HTTP clients with 20s timeouts, byte caps (lib/byteLimit.ts), and unzip support (lib/zip.ts).', details: ['Returns parsed maps or typed FeedError/UpstoxError'] },
-            { id: 'fl-utils', x: 856, y: 508, w: 145, h: 90, accent: 'domain', title: 'No-Dep Utilities', sub: 'csv · xls · zip · undo · bytes', badge: '5 files', files: ['lib/csv.ts (21L)', 'lib/xls.ts (274L)', 'lib/zip.ts (87L)', 'lib/undo.ts (34L)', 'lib/byteLimit.ts (27L)'], desc: 'Hand-rolled dependency-free parsers & writers: CSV export, BIFF/XLS reader for Value Research, ZIP pack/unpack, undo stack, stream byte guard.', details: ['Keeps runtime dependencies at just 7 packages'] },
+            { id: 'fl-utils', x: 856, y: 508, w: 145, h: 90, accent: 'domain', title: 'No-Dep Utilities', sub: 'csv · zip · undo · bytes', badge: '4 files', files: ['lib/csv.ts (20L)', 'lib/zip.ts (86L)', 'lib/undo.ts (33L)', 'lib/byteLimit.ts (26L)'], desc: 'Hand-rolled dependency-free helpers: CSV export, ZIP pack/unpack, undo stack, and stream byte guard.', details: ['Keeps runtime dependencies at just 7 packages'] },
 
             { id: 'fl-sqlite', x: 1048, y: 140, w: 104, h: 88, accent: 'db', title: 'finance.db', sub: '19 tables', badge: 'SQLite', files: ['data/finance.db', 'data/backups/'], desc: 'Single-file database plus WAL and rolling backup snapshots.', details: ['Never open or copy real DB in dev/test'] },
             { id: 'fl-cache', x: 1048, y: 276, w: 104, h: 76, accent: 'data', title: '.cache/', sub: 'tokens + CSVs', badge: 'Disk', files: ['.cache/dhan-tokens.json', '.cache/upstox-instruments-*.json'], desc: 'Ephemeral disk cache for broker JWTs and daily instrument maps.', details: ['Mode 0600 for tokens'] },
@@ -1044,7 +1052,7 @@
             { id: 'tb-bsync', x: 40, y: 565, w: 260, h: 86, accent: 'ext', title: 'broker_sync_runs', sub: 'PK id · FK profile_id · account_key · mode', badge: 'Audit', files: ['lib/db/schema.ts'], desc: 'Logs each Dhan EOD/live sync window, counts (imported/updated/skipped/assetsCreated), warnings_json, and status.', details: ['profile_id CASCADE', 'Index: (account_key, ran_at)', 'Used to calculate default fromDate for next sync'] },
             { id: 'tb-bord', x: 40, y: 678, w: 260, h: 90, accent: 'ext', title: 'broker_orders', sub: 'PK id · FK profile_id · FK user_id · order_kind', badge: 'Audit', files: ['lib/db/schema.ts'], desc: 'Full request/response audit log for every Dhan place/modify/cancel action (regular, slice, forever, super).', details: ['profile_id CASCADE · user_id SET NULL', 'Indexes: (profile_id, created_at), (account_key, created_at)'] },
 
-            { id: 'tb-accts', x: 374, y: 58, w: 342, h: 74, accent: 'data', title: 'accounts', sub: 'PK id · FK profile_id · currency (INR|USD) · due_day', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Bank, card, cash, wallet, or other accounts with opening_balance (paise or cents), opening_date, and card due_day.', details: ['UNIQUE (profile_id, name)', 'Writers: actions/accounts, applyImport, dhanSync'] },
+            { id: 'tb-accts', x: 374, y: 58, w: 342, h: 74, accent: 'data', title: 'accounts', sub: 'PK id · FK profile_id · currency (INR|USD) · due_day', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Bank, card, cash, wallet, or other accounts with opening_balance (paise or cents), opening_date, and card due_day.', details: ['UNIQUE (profile_id, name)', 'Writers: actions/accounts, dhanSync'] },
             { id: 'tb-cats', x: 374, y: 158, w: 342, h: 66, accent: 'data', title: 'categories', sub: 'PK id · FK profile_id · kind (income|expense) · color', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Per-profile income/expense categories. Default set seeded when a profile is created.', details: ['UNIQUE (profile_id, name, kind)', 'Writers: actions/categories'] },
             { id: 'tb-txns', x: 374, y: 248, w: 342, h: 88, accent: 'data', title: 'transactions', sub: 'PK id · amount>0 · to_amount · fx_rate · FKs', badge: 'Core', files: ['lib/db/schema.ts'], desc: 'All cashflows (income, expense, transfer) with strict SQL CHECK constraints ensuring valid shapes and positive amount.', details: ['Links optionally to investment_transactions (ON DELETE CASCADE)', 'Supports cross-currency transfers via to_amount + fx_rate', '5 indexes incl. (profile_id, date), (account_id, date)'] },
             { id: 'tb-budgets', x: 374, y: 350, w: 342, h: 54, accent: 'data', title: 'budgets', sub: 'PK id · FK category_id · start_month · amount', badge: 'Table', files: ['lib/db/schema.ts'], desc: 'Monthly spending limits in paise; effective from start_month forward until overridden.', details: ['UNIQUE (category_id, start_month)'] },
@@ -1085,15 +1093,14 @@
         },
 
         jobs: {
-          title: 'External jobs, price sync & imports',
-          subtitle: 'The 4 background/integration pipelines — filter by flow above or click any step to trace its exact inputs and writes.',
+          title: 'External jobs & price sync',
+          subtitle: 'The 3 background/integration pipelines — filter by flow above or click any step to trace its exact inputs and writes.',
           width: 1180,
-          height: 760,
+          height: 600,
           zones: [
             { x: 20, y: 20, w: 1140, h: 165, label: '1. Daily Price & FX Backfill Job (priceJob.ts — Admin)' },
             { x: 20, y: 205, w: 1140, h: 145, label: '2. On-Open / Manual Price & Benchmark Refresh' },
             { x: 20, y: 370, w: 1140, h: 205, label: '3. Dhan Broker Auth, Sync & Live Orders' },
-            { x: 20, y: 595, w: 1140, h: 140, label: '4. Value Research .xls Import' },
           ],
           nodes: [
             { id: 'jb-bf-start', group: 'backfill', x: 40, y: 65, w: 165, h: 86, accent: 'client', title: 'Prices UI / Admin', sub: 'startPriceJob / poll', badge: 'Trigger', files: ['components/Prices/Prices.tsx', 'lib/actions/priceJob.ts'], desc: 'Admin clicks backfill or polls status. claimPriceJob() locks job inside SQLite settings table and kicks setImmediate worker.', details: ['Checks PID liveness & 10s heartbeat', 'Stop sets state=stopping gracefully'] },
@@ -1106,7 +1113,7 @@
             { id: 'jb-rf-ui', group: 'refresh', x: 40, y: 245, w: 195, h: 76, accent: 'client', title: 'Auto-open / Update now', sub: 'refreshPrices · BenchmarkFill', badge: 'Trigger', files: ['components/Prices/Prices.tsx', 'components/ReturnsCard/BenchmarkFill.tsx'], desc: 'On app open (once/day if auto_prices is on) or manual click, deduplicated per profile via runningByProfile Map.', details: ['Two open tabs share one download'] },
             { id: 'jb-rf-fetch', group: 'refresh', x: 280, y: 245, w: 235, h: 76, accent: 'entry', title: 'fetchAndSave()', sub: 'lib/actions/priceDownloads.ts', badge: 'Router', files: ['lib/actions/priceDownloads.ts (477L)'], desc: 'Routes AMFI funds to NAVAll.txt, Indian equities to Upstox LTP (or NSE + BSE fallback), and US holdings to Yahoo.', details: ['Uses Promise.allSettled so one provider failure does not block others'] },
             { id: 'jb-rf-src', group: 'refresh', x: 560, y: 245, w: 225, h: 76, accent: 'ext', title: 'AMFI / Upstox / NSE / BSE', sub: '+ Yahoo (US & benchmarks)', badge: 'HTTPS', files: ['lib/feeds.ts', 'lib/feeds/upstox.ts'], desc: 'Downloads latest prices and benchmark histories (indexHistory with 14-day lead buffer).', details: ['Checks byte limits & unzips NSE archives'] },
-            { id: 'jb-rf-db', group: 'refresh', x: 830, y: 245, w: 310, h: 76, accent: 'db', title: 'prices · fx_rates · benchmark_prices', sub: '+ settings.price_update', badge: 'Write', files: ['lib/actions/prices.ts', 'lib/actions/benchmarks.ts'], desc: 'Persists latest prices and JSON status timestamp, then revalidates /, /investments, /money, /settings.', details: ['Shown in Top/Prices status pill'] },
+            { id: 'jb-rf-db', group: 'refresh', x: 830, y: 245, w: 310, h: 76, accent: 'db', title: 'prices · fx_rates · benchmark_prices', sub: '+ settings.price_update', badge: 'Write', files: ['lib/actions/prices.ts', 'lib/actions/benchmarks.ts'], desc: 'Persists latest prices and JSON status timestamp, then revalidates /, /investments, /money, /settings layout.', details: ['Shown in Top/Prices status pill'] },
 
             { id: 'jb-dh-ui', group: 'dhan', x: 40, y: 412, w: 170, h: 78, accent: 'client', title: 'Dhan Panels', sub: 'Sync · Reconcile · Orders', badge: 'UI', files: ['components/Investments/DhanSyncPanel.tsx', 'DhanOrdersPanel.tsx', 'DhanOrderDialogs.tsx'], desc: 'Preview/commit trade imports on /investments/import, reconcile holdings vs Dhan, and place/modify/cancel orders on /investments/orders.', details: ['Orders require profile owner or admin'] },
             { id: 'jb-dh-auth', group: 'dhan', x: 245, y: 412, w: 185, h: 78, accent: 'auth', title: 'TOTP Auth & Cache', sub: 'auth.ts + totp.ts', badge: 'Token', files: ['lib/brokers/dhan/auth.ts (188L)', 'totp.ts (61L)', 'config.ts (80L)'], desc: 'Mints JWT via auth.dhan.co with clock-skew offsets (0, +30s, -30s). Caches in memory + .cache/dhan-tokens.json (0600).', details: ['Deduplicates concurrent logins via inFlightAuth Map'] },
@@ -1114,11 +1121,6 @@
             { id: 'jb-dh-map', group: 'dhan', x: 705, y: 412, w: 215, h: 78, accent: 'domain', title: 'Normalize & Classify', sub: 'mapper · usTrades · dedup', badge: 'Logic', files: ['lib/brokers/dhan/mapper.ts (609L)', 'usTrades.ts (80L)', 'lib/actions/dhanSync.ts'], desc: 'Enriches live trades with ISINs, prices US trades at USD pool rate + reconciles cash gap, skips duplicates & oversells.', details: ['Shared classifyAssetRows() powers both preview & commit'] },
             { id: 'jb-dh-db', group: 'dhan', x: 955, y: 412, w: 185, h: 78, accent: 'db', title: 'DB Tables & Audit', sub: 'inv_txns · txns · broker_*', badge: 'Write', files: ['lib/actions/dhanSync.ts', 'lib/actions/dhanOrders.ts'], desc: 'Auto-creates missing assets, upserts investment_transactions + linked Money rows, logs broker_sync_runs and broker_orders.', details: ['UNIQUE (profile_id, source, external_id)'] },
             { id: 'jb-dh-note', group: 'dhan', x: 465, y: 505, w: 455, h: 52, accent: 'domain', title: 'Linked USD cash reconciliation', sub: 'Compares Dhan Global actualCash vs Money USD balance', badge: 'Detail', files: ['lib/actions/dhanSync.ts', 'lib/domain/fx.ts'], desc: 'For newly imported US trades, applies cost-pool FX rate and spreads any positive fee gap across trades proportionally to match Dhan actual cash.', details: ['Only runs when all US rows in batch are new'] },
-
-            { id: 'jb-im-ui', group: 'import', x: 40, y: 635, w: 195, h: 76, accent: 'client', title: 'ImportForm (.xls)', sub: 'Upload + match choices', badge: 'UI', files: ['components/ImportForm/ImportForm.tsx'], desc: 'User uploads Value Research .xls (max 5 MB), picks existing/new asset matches, asset classes, and optional Money account.', details: ['Runs preview first, then commit'] },
-            { id: 'jb-im-parse', group: 'import', x: 280, y: 635, w: 225, h: 76, accent: 'domain', title: 'lib/xls.ts + valueResearch', sub: 'Zero-dep BIFF reader', badge: 'Parse', files: ['lib/xls.ts (274L)', 'lib/domain/valueResearch.ts (209L)'], desc: 'Reads binary .xls directly without a spreadsheet package and validates rows into typed VrFile entries.', details: ['planImport() checks conflicts & duplicates'] },
-            { id: 'jb-im-bk', group: 'import', x: 550, y: 635, w: 225, h: 76, accent: 'db', title: 'Pre-Import Backup', sub: 'VACUUM INTO -pre-import', badge: 'Safety', files: ['lib/actions/imports.ts', 'lib/db/connect.ts'], desc: 'Only snapshots SQLite when plan has valid rows to add (no stray backups on bad files).', details: ['Keeps last 10 -pre-import copies'] },
-            { id: 'jb-im-apply', group: 'import', x: 820, y: 635, w: 320, h: 76, accent: 'db', title: 'applyImport()', sub: 'assets · inv_txns · txns · prices', badge: 'Write', files: ['lib/actions/applyImport.ts (109L)'], desc: 'Writes new/matched assets, transactions, linked Money rows, and historical prices in one transaction, then revalidates.', details: ['Atomic — rolls back cleanly on error'] },
           ],
           edges: [
             { from: 'jb-bf-start', to: 'jb-bf-upstox' },
@@ -1134,9 +1136,6 @@
             { from: 'jb-dh-api', to: 'jb-dh-map' },
             { from: 'jb-dh-map', to: 'jb-dh-db' },
             { from: 'jb-dh-map', to: 'jb-dh-note', dashed: true },
-            { from: 'jb-im-ui', to: 'jb-im-parse' },
-            { from: 'jb-im-parse', to: 'jb-im-bk' },
-            { from: 'jb-im-bk', to: 'jb-im-apply' },
           ]
         }
       };
