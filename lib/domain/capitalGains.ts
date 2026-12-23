@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js';
 import type { Asset, AssetType, InvestmentAction } from '@/lib/db/schema';
 import { maskRef } from './assets';
-import { addMonthsToDate, daysBetween, type IsoDate } from './dates';
+import { addMonthsToDate, daysBetween, financialYearOf, type IsoDate } from './dates';
 import { byDateThenId, unitsAmount } from './holdings';
 import type { Paise } from './money';
 
@@ -9,6 +9,7 @@ import type { Paise } from './money';
 
 export const ASSET_TAX_CATEGORIES = [
   'equity_listed',
+  'non_equity_etf',
   'debt_mf',
   'gold_etf',
   'gold_physical',
@@ -22,10 +23,11 @@ export type TaxCategory = AssetTaxCategory | 'intraday';
 
 export const TAX_CATEGORY_LABELS: Record<TaxCategory, string> = {
   equity_listed: 'Listed equity',
+  non_equity_etf: 'Gold, silver & intl ETF',
   debt_mf: 'Debt mutual fund / bond',
   gold_etf: 'Gold ETF',
-  gold_physical: 'Physical gold',
-  foreign_equity: 'Foreign stock / ETF',
+  gold_physical: 'Physical gold / FoF',
+  foreign_equity: 'Foreign stock / ETF / FoF',
   intraday: 'Intraday (speculative)',
   fno: 'F&O (non-speculative)',
   exempt_or_na: 'Exempt / not capital gains',
@@ -152,8 +154,14 @@ export type CapitalGainTxn = {
   syncStatus?: 'provisional' | 'settled' | null;
 };
 
+const GOLD_NAME_RE = /\b(?:gold|goldbees|goldietf|goldcase|goldetf|sgb)\b/i;
+const SILVER_NAME_RE = /\b(?:silver|silverbees|silverietf|silvretf|silveretf|silvercase)\b/i;
+const INTL_NAME_RE =
+  /\b(?:mafang|mon100|monq50|masptop50|hngsngbees|hngsng|hang\s*seng|nasdaq|nq\s*100|s&p\s*500|sp\s*500|fang\+?|international|global|overseas|world)\b|\bus\s+(?:equity|stock|tech|bluechip|treasury|etf)\b/i;
+const DEBT_ETF_RE = /\b(?:liquidbees|liquidcase|liquid\s*etf|gilt|g-?sec|bharat\s*bond|sdl)\b/i;
+
 export function inferAssetTaxCategory(
-  asset: Pick<CapitalGainAsset, 'type' | 'assetClass' | 'currency'>,
+  asset: Pick<CapitalGainAsset, 'name' | 'symbol' | 'type' | 'assetClass' | 'currency'>,
 ): AssetTaxCategory {
   if (
     asset.type === 'ppf' ||
@@ -168,12 +176,30 @@ export function inferAssetTaxCategory(
     return 'foreign_equity';
   }
   if (asset.type === 'gold') return 'gold_physical';
-  if (asset.type === 'etf' && asset.assetClass === 'gold') return 'gold_etf';
-  if (asset.type === 'mutual_fund' && asset.assetClass === 'debt') return 'debt_mf';
-  if (asset.type === 'bond') return 'debt_mf';
-  if (asset.type === 'stock' || asset.type === 'etf' || asset.type === 'mutual_fund') {
+
+  const haystack = `${asset.symbol ?? ''} ${asset.name}`;
+  if (asset.type === 'etf') {
+    if (asset.assetClass === 'debt' || DEBT_ETF_RE.test(haystack)) return 'debt_mf';
+    if (asset.assetClass === 'gold') {
+      return SILVER_NAME_RE.test(haystack) ? 'non_equity_etf' : 'gold_etf';
+    }
+    if (GOLD_NAME_RE.test(haystack)) return 'gold_etf';
+    if (asset.assetClass === 'other' || SILVER_NAME_RE.test(haystack) || INTL_NAME_RE.test(haystack)) {
+      return 'non_equity_etf';
+    }
     return 'equity_listed';
   }
+  if (asset.type === 'mutual_fund') {
+    if (asset.assetClass === 'debt') return 'debt_mf';
+    if (INTL_NAME_RE.test(haystack)) return 'foreign_equity';
+    if (asset.assetClass === 'gold' || GOLD_NAME_RE.test(haystack) || SILVER_NAME_RE.test(haystack)) {
+      return 'gold_physical';
+    }
+    if (asset.assetClass === 'other') return 'foreign_equity';
+    return 'equity_listed';
+  }
+  if (asset.type === 'bond') return 'debt_mf';
+  if (asset.type === 'stock') return 'equity_listed';
   return 'debt_mf';
 }
 
@@ -266,7 +292,7 @@ export function classifyDisposal(
       : { gainType: 'stcg', bucket: 'slab_stcg' };
   }
 
-  if (category === 'gold_etf') {
+  if (category === 'gold_etf' || category === 'non_equity_etf') {
     const threshold = isPostBudget24 ? 12 : 36;
     const isLtcg = sellDate > addMonthsToDate(acquiredDate, threshold);
     return isLtcg
@@ -406,6 +432,14 @@ export type CapitalGainsReport = {
     exemptionLimit: Paise;
     exemptionUsed: Paise;
     exemptionRemaining: Paise;
+    broughtForwardStcl: Paise;
+    broughtForwardLtcl: Paise;
+    broughtForwardIntradayLoss: Paise;
+    broughtForwardFnoLoss: Paise;
+    autoBroughtForwardStcl: Paise;
+    autoBroughtForwardLtcl: Paise;
+    autoBroughtForwardIntradayLoss: Paise;
+    autoBroughtForwardFnoLoss: Paise;
     carryForwardStcl: Paise;
     carryForwardLtcl: Paise;
     carryForwardIntradayLoss: Paise;
@@ -416,6 +450,7 @@ export type CapitalGainsReport = {
     provisionalCount: number;
   };
   reviewAssets: { assetId: number; assetName: string; taxCategory: AssetTaxCategory }[];
+  mixedPlatformAssets: { assetId: number; assetName: string }[];
 };
 
 type MutableSlice = {
@@ -483,19 +518,214 @@ function allocateFeeToLots(openLots: MutableSlice[], feeAmount: Paise): boolean 
   return true;
 }
 
+export type BroughtForwardLosses = {
+  stcl: Paise;
+  ltcl: Paise;
+  intradayLoss: Paise;
+  fnoLoss: Paise;
+};
+
 export type CapitalGainsOptions = {
   from?: IsoDate;
   to?: IsoDate;
+  fyStartMonth?: number;
   platformKey?: string | null;
   taxCategory?: TaxCategory | null;
   includeProvisional?: boolean;
   slabRatePct?: number | null;
   asOf?: IsoDate;
+  /** Optional explicit Schedule CFL brought-forward losses; omitted/null auto-chains from prior FYs. */
+  broughtForward?: Partial<BroughtForwardLosses> | null;
 };
+
+const BUCKET_ORDER: TaxBucketKey[] = [
+  'equity_stcg_20',
+  'equity_stcg_15',
+  'slab_stcg',
+  'equity_ltcg_12_5',
+  'equity_ltcg_10',
+  'other_ltcg_12_5',
+  'intraday',
+  'fno',
+];
+
+function computeLossSetOff(
+  rawNet: Map<TaxBucketKey, number>,
+  exemptionLimit: Paise,
+  slabRatePct: number | null,
+  bf: BroughtForwardLosses,
+) {
+  const working = new Map<TaxBucketKey, number>();
+  const setOffDelta = new Map<TaxBucketKey, number>();
+  for (const key of BUCKET_ORDER) {
+    working.set(key, rawNet.get(key) ?? 0);
+    setOffDelta.set(key, 0);
+  }
+
+  // When slab rate is not chosen, still prioritize slab_stcg ahead of 20% equity STCG.
+  const sortPriority = (key: TaxBucketKey): number => {
+    const fixed = TAX_BUCKET_META[key].fixedRatePct;
+    return fixed ?? slabRatePct ?? 30;
+  };
+
+  const stcgKeys: TaxBucketKey[] = (['slab_stcg', 'equity_stcg_20', 'equity_stcg_15'] as TaxBucketKey[]).sort(
+    (a, b) => sortPriority(b) - sortPriority(a),
+  );
+  const ltcgNon112AKeys: TaxBucketKey[] = ['other_ltcg_12_5'];
+  const ltcg112AKeys: TaxBucketKey[] = ['equity_ltcg_12_5', 'equity_ltcg_10'];
+  const ltcgAllKeys: TaxBucketKey[] = [...ltcgNon112AKeys, ...ltcg112AKeys];
+
+  const absorb = (keys: TaxBucketKey[], pool: number): number => {
+    let rem = pool;
+    for (const key of keys) {
+      if (rem <= 0) break;
+      const gain = working.get(key)!;
+      if (gain <= 0) continue;
+      const used = Math.min(gain, rem);
+      working.set(key, gain - used);
+      setOffDelta.set(key, setOffDelta.get(key)! - used);
+      rem -= used;
+    }
+    return rem;
+  };
+
+  // 1. Current-year losses (Schedule CYLA): mandatory intra-year set-off.
+  let cyStcl = 0;
+  for (const key of stcgKeys) {
+    const v = working.get(key)!;
+    if (v < 0) {
+      cyStcl += -v;
+      setOffDelta.set(key, setOffDelta.get(key)! - v);
+      working.set(key, 0);
+    }
+  }
+  let cyLtcl = 0;
+  for (const key of ltcgAllKeys) {
+    const v = working.get(key)!;
+    if (v < 0) {
+      cyLtcl += -v;
+      setOffDelta.set(key, setOffDelta.get(key)! - v);
+      working.set(key, 0);
+    }
+  }
+
+  cyStcl = absorb(stcgKeys, cyStcl);
+  cyStcl = absorb(ltcgAllKeys, cyStcl);
+  cyLtcl = absorb(ltcgAllKeys, cyLtcl);
+
+  // 2. Brought-forward STCL/LTCL (Schedule BFLA) against non-exempt buckets first,
+  // preserving the Sec 112A exemption (₹1.25L / ₹1L).
+  let bfStcl = Math.max(0, bf.stcl);
+  let bfLtcl = Math.max(0, bf.ltcl);
+  bfStcl = absorb(stcgKeys, bfStcl);
+  bfStcl = absorb(ltcgNon112AKeys, bfStcl);
+  bfLtcl = absorb(ltcgNon112AKeys, bfLtcl);
+
+  // 3. Apply Section 112A annual exemption before using remaining BF losses on 112A gains.
+  let remExemption = exemptionLimit;
+  const exemptionUsedByBucket = new Map<TaxBucketKey, Paise>();
+  for (const key of ltcg112AKeys) {
+    const gain = working.get(key)!;
+    if (gain <= 0 || remExemption <= 0) {
+      exemptionUsedByBucket.set(key, 0);
+      continue;
+    }
+    const used = Math.min(gain, remExemption);
+    working.set(key, gain - used);
+    remExemption -= used;
+    exemptionUsedByBucket.set(key, used);
+  }
+  const exemptionUsed = exemptionLimit - remExemption;
+
+  // 4. Only consume remaining BF losses against taxable 112A gains above the exemption.
+  bfStcl = absorb(ltcg112AKeys, bfStcl);
+  bfLtcl = absorb(ltcg112AKeys, bfLtcl);
+
+  // 5. Intraday speculative & F&O non-speculative brought-forward losses stay in their own heads.
+  let carryForwardIntradayLoss = 0;
+  const idrNet = working.get('intraday')!;
+  if (idrNet < 0) {
+    carryForwardIntradayLoss = -idrNet + Math.max(0, bf.intradayLoss);
+  } else {
+    const used = Math.min(idrNet, Math.max(0, bf.intradayLoss));
+    working.set('intraday', idrNet - used);
+    setOffDelta.set('intraday', setOffDelta.get('intraday')! - used);
+    carryForwardIntradayLoss = Math.max(0, bf.intradayLoss) - used;
+  }
+
+  let carryForwardFnoLoss = 0;
+  const fnoNet = working.get('fno')!;
+  if (fnoNet < 0) {
+    carryForwardFnoLoss = -fnoNet + Math.max(0, bf.fnoLoss);
+  } else {
+    const used = Math.min(fnoNet, Math.max(0, bf.fnoLoss));
+    working.set('fno', fnoNet - used);
+    setOffDelta.set('fno', setOffDelta.get('fno')! - used);
+    carryForwardFnoLoss = Math.max(0, bf.fnoLoss) - used;
+  }
+
+  return {
+    working,
+    setOffDelta,
+    exemptionUsedByBucket,
+    exemptionUsed,
+    remExemption,
+    carryForwardStcl: cyStcl + bfStcl,
+    carryForwardLtcl: cyLtcl + bfLtcl,
+    carryForwardIntradayLoss,
+    carryForwardFnoLoss,
+  };
+}
+
+/** Auto-chain prior-FY carry-forward losses up to `currentFyStartYear` (exclusive). */
+function computeAutoBroughtForward(
+  allRealized: readonly RealizedGainRow[],
+  targetFrom: IsoDate,
+  fyStartMonth: number,
+  slabRatePct: number | null,
+): BroughtForwardLosses {
+  const targetFy = financialYearOf(targetFrom, fyStartMonth);
+  const byFy = new Map<number, Map<TaxBucketKey, number>>();
+  for (const r of allRealized) {
+    if (r.sellDate >= targetFrom) continue;
+    const fy = financialYearOf(r.sellDate, fyStartMonth);
+    if (fy >= targetFy) continue;
+    let map = byFy.get(fy);
+    if (!map) {
+      map = new Map(BUCKET_ORDER.map((k) => [k, 0]));
+      byFy.set(fy, map);
+    }
+    map.set(r.bucket, (map.get(r.bucket) ?? 0) + r.gain);
+  }
+
+  const years = [...byFy.keys()].sort((a, b) => a - b);
+  let stcl = 0;
+  let ltcl = 0;
+  let intradayLoss = 0;
+  let fnoLoss = 0;
+
+  for (const fy of years) {
+    const rawNet = byFy.get(fy)!;
+    const exemption = fy >= 2024 ? EXEMPTION_112A_NEW : EXEMPTION_112A_OLD;
+    const res = computeLossSetOff(rawNet, exemption, slabRatePct, {
+      stcl,
+      ltcl,
+      intradayLoss,
+      fnoLoss,
+    });
+    stcl = res.carryForwardStcl;
+    ltcl = res.carryForwardLtcl;
+    intradayLoss = res.carryForwardIntradayLoss;
+    fnoLoss = res.carryForwardFnoLoss;
+  }
+
+  return { stcl, ltcl, intradayLoss, fnoLoss };
+}
 
 /**
  * Compute realized capital gains (FIFO), same-day same-symbol same-platform intraday trades,
- * F&O P&L, intra-year loss set-off, Section 112A exemption, and open FIFO lots.
+ * F&O P&L, intra-year (CYLA) + brought-forward (BFLA) loss set-off, Section 112A exemption,
+ * and open FIFO lots.
  *
  * Always replays transactions from inception through `to` (or all dates) so FIFO lots
  * entering the selected window have accurate cost bases and acquisition dates.
@@ -508,10 +738,12 @@ export function computeCapitalGains(
   const {
     from,
     to,
+    fyStartMonth = 4,
     platformKey: filterPlatform = null,
     taxCategory: filterCategory = null,
     includeProvisional = true,
     slabRatePct = null,
+    broughtForward = null,
   } = options;
 
   const assetById = new Map<number, CapitalGainAsset>();
@@ -823,21 +1055,11 @@ export function computeCapitalGains(
     );
 
   // Aggregate by tax bucket.
-  const bucketOrder: TaxBucketKey[] = [
-    'equity_stcg_20',
-    'equity_stcg_15',
-    'slab_stcg',
-    'equity_ltcg_12_5',
-    'equity_ltcg_10',
-    'other_ltcg_12_5',
-    'intraday',
-    'fno',
-  ];
   const rawBuckets = new Map<
     TaxBucketKey,
     { grossGain: Paise; grossLoss: Paise; net: Paise; turnover: Paise; count: number }
   >();
-  for (const key of bucketOrder) {
+  for (const key of BUCKET_ORDER) {
     rawBuckets.set(key, { grossGain: 0, grossLoss: 0, net: 0, turnover: 0, count: 0 });
   }
   for (const r of realized) {
@@ -849,90 +1071,37 @@ export function computeCapitalGains(
     b.count++;
   }
 
-  // Intra-year loss set-off.
-  const working = new Map<TaxBucketKey, number>();
-  const setOffDelta = new Map<TaxBucketKey, number>();
-  for (const key of bucketOrder) {
-    working.set(key, rawBuckets.get(key)!.net);
-    setOffDelta.set(key, 0);
-  }
-
-  const effectiveRate = (key: TaxBucketKey): number => {
-    const fixed = TAX_BUCKET_META[key].fixedRatePct;
-    return fixed ?? slabRatePct ?? 0;
+  // Auto-chain prior-FY carry-forward losses (scoped to matching platform/category filters).
+  const scopedPriorRealized = allRealized
+    .filter((r) => !filterPlatform || r.platformKey === filterPlatform)
+    .filter((r) => !filterCategory || r.taxCategory === filterCategory);
+  const autoBf: BroughtForwardLosses = from
+    ? computeAutoBroughtForward(scopedPriorRealized, from, fyStartMonth, slabRatePct)
+    : { stcl: 0, ltcl: 0, intradayLoss: 0, fnoLoss: 0 };
+  const effectiveBf: BroughtForwardLosses = {
+    stcl: broughtForward?.stcl ?? autoBf.stcl,
+    ltcl: broughtForward?.ltcl ?? autoBf.ltcl,
+    intradayLoss: broughtForward?.intradayLoss ?? autoBf.intradayLoss,
+    fnoLoss: broughtForward?.fnoLoss ?? autoBf.fnoLoss,
   };
 
-  // Order STCG buckets by highest effective rate first so losses absorb the costliest tax first.
-  const stcgKeys: TaxBucketKey[] = (['slab_stcg', 'equity_stcg_20', 'equity_stcg_15'] as TaxBucketKey[]).sort(
-    (a, b) => effectiveRate(b) - effectiveRate(a),
-  );
-  // Order LTCG buckets: non-exempt Sec 112 first, then 12.5% 112A, then 10% 112A.
-  const ltcgKeys: TaxBucketKey[] = ['other_ltcg_12_5', 'equity_ltcg_12_5', 'equity_ltcg_10'];
-
-  // Collect STCL pool.
-  let stclPool = 0;
-  for (const key of stcgKeys) {
-    const v = working.get(key)!;
-    if (v < 0) {
-      stclPool += -v;
-      setOffDelta.set(key, setOffDelta.get(key)! - v); // move loss out
-      working.set(key, 0);
-    }
-  }
-  // Collect LTCL pool.
-  let ltclPool = 0;
-  for (const key of ltcgKeys) {
-    const v = working.get(key)!;
-    if (v < 0) {
-      ltclPool += -v;
-      setOffDelta.set(key, setOffDelta.get(key)! - v);
-      working.set(key, 0);
-    }
-  }
-
-  const absorb = (keys: TaxBucketKey[], pool: number): number => {
-    let rem = pool;
-    for (const key of keys) {
-      if (rem <= 0) break;
-      const gain = working.get(key)!;
-      if (gain <= 0) continue;
-      const used = Math.min(gain, rem);
-      working.set(key, gain - used);
-      setOffDelta.set(key, setOffDelta.get(key)! - used);
-      rem -= used;
-    }
-    return rem;
-  };
-
-  // STCL sets off against STCG first, then LTCG.
-  stclPool = absorb(stcgKeys, stclPool);
-  stclPool = absorb(ltcgKeys, stclPool);
-  // LTCL sets off only against LTCG.
-  ltclPool = absorb(ltcgKeys, ltclPool);
-
-  // Section 112A exemption (annual cap across equity LTCG buckets).
   const isPostBudgetFy = !to || to >= BUDGET_2024_DATE;
   const exemptionLimit = isPostBudgetFy ? EXEMPTION_112A_NEW : EXEMPTION_112A_OLD;
-  let remExemption = exemptionLimit;
-  const exemptionUsedByBucket = new Map<TaxBucketKey, Paise>();
-  for (const key of ['equity_ltcg_12_5', 'equity_ltcg_10'] as const) {
-    const gain = working.get(key)!;
-    if (gain <= 0 || remExemption <= 0) {
-      exemptionUsedByBucket.set(key, 0);
-      continue;
-    }
-    const used = Math.min(gain, remExemption);
-    working.set(key, gain - used);
-    remExemption -= used;
-    exemptionUsedByBucket.set(key, used);
-  }
-  const exemptionUsed = exemptionLimit - remExemption;
-
-  const carryForwardIntradayLoss = Math.max(0, -working.get('intraday')!);
-  const carryForwardFnoLoss = Math.max(0, -working.get('fno')!);
+  const rawNet = new Map<TaxBucketKey, number>(BUCKET_ORDER.map((k) => [k, rawBuckets.get(k)!.net]));
+  const {
+    working,
+    setOffDelta,
+    exemptionUsedByBucket,
+    exemptionUsed,
+    remExemption,
+    carryForwardStcl,
+    carryForwardLtcl,
+    carryForwardIntradayLoss,
+    carryForwardFnoLoss,
+  } = computeLossSetOff(rawNet, exemptionLimit, slabRatePct, effectiveBf);
 
   let totalTaxBeforeCess = 0;
-  const buckets: BucketSummary[] = bucketOrder.map((bucket) => {
+  const buckets: BucketSummary[] = BUCKET_ORDER.map((bucket) => {
     const meta = TAX_BUCKET_META[bucket];
     const raw = rawBuckets.get(bucket)!;
     const netAfterSetOffAndExemption = working.get(bucket)!;
@@ -1032,6 +1201,23 @@ export function computeCapitalGains(
     .map(([key, label]) => ({ key, label }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
+  // Detect assets mixing Dhan and non-Dhan rows without an explicit platform label.
+  const mixedFlags = new Map<number, { dhan: boolean; other: boolean }>();
+  for (const txn of txns) {
+    if (txn.platform && txn.platform.trim()) continue;
+    if (txn.action !== 'buy' && txn.action !== 'sell' && txn.action !== 'intraday') continue;
+    const f = mixedFlags.get(txn.assetId) ?? { dhan: false, other: false };
+    if (txn.source === 'dhan') f.dhan = true;
+    else f.other = true;
+    mixedFlags.set(txn.assetId, f);
+  }
+  const mixedPlatformAssets = [...mixedFlags.entries()]
+    .filter(([, f]) => f.dhan && f.other)
+    .map(([assetId]) => assetById.get(assetId))
+    .filter((a): a is CapitalGainAsset => Boolean(a))
+    .map((a) => ({ assetId: a.id, assetName: a.name }))
+    .sort((a, b) => a.assetName.localeCompare(b.assetName));
+
   return {
     realized,
     openLots,
@@ -1050,8 +1236,16 @@ export function computeCapitalGains(
       exemptionLimit,
       exemptionUsed,
       exemptionRemaining: remExemption,
-      carryForwardStcl: stclPool,
-      carryForwardLtcl: ltclPool,
+      broughtForwardStcl: effectiveBf.stcl,
+      broughtForwardLtcl: effectiveBf.ltcl,
+      broughtForwardIntradayLoss: effectiveBf.intradayLoss,
+      broughtForwardFnoLoss: effectiveBf.fnoLoss,
+      autoBroughtForwardStcl: autoBf.stcl,
+      autoBroughtForwardLtcl: autoBf.ltcl,
+      autoBroughtForwardIntradayLoss: autoBf.intradayLoss,
+      autoBroughtForwardFnoLoss: autoBf.fnoLoss,
+      carryForwardStcl,
+      carryForwardLtcl,
       carryForwardIntradayLoss,
       carryForwardFnoLoss,
       totalTaxBeforeCess,
@@ -1060,5 +1254,6 @@ export function computeCapitalGains(
       provisionalCount,
     },
     reviewAssets: [...reviewMap.values()].sort((a, b) => a.assetName.localeCompare(b.assetName)),
+    mixedPlatformAssets,
   };
 }

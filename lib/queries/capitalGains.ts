@@ -6,6 +6,7 @@ import {
   ASSET_TAX_CATEGORIES,
   computeCapitalGains,
   SLAB_RATE_OPTIONS,
+  type BroughtForwardLosses,
   type CapitalGainAsset,
   type CapitalGainsReport,
   type CapitalGainTxn,
@@ -18,6 +19,7 @@ import {
   today,
   type IsoDate,
 } from '@/lib/domain/dates';
+import { parsePaise } from '@/lib/domain/money';
 import { paramReader, type Params } from './money';
 import { financialYearStartMonth } from './settings';
 
@@ -27,6 +29,10 @@ export type CapitalGainsFilters = {
   taxCategory: TaxCategory | null;
   includeProvisional: boolean;
   slabRatePct: number | null;
+  bfStcl: string;
+  bfLtcl: string;
+  bfIntraday: string;
+  bfFno: string;
 };
 
 export type CapitalGainsPageData = {
@@ -94,6 +100,30 @@ export async function getCapitalGainsData(
   const fyValues = Array.from({ length: currentFy - earliestFy + 1 }, (_, i) => currentFy - i);
 
   const { one } = paramReader(params);
+  const parseBf = (key: string): { raw: string; paise: number | undefined } => {
+    const raw = one(key).trim();
+    if (!raw) return { raw: '', paise: undefined };
+    const parsed = parsePaise(raw);
+    return parsed.ok && parsed.value >= 0 ? { raw, paise: parsed.value } : { raw: '', paise: undefined };
+  };
+  const bfStcl = parseBf('bfStcl');
+  const bfLtcl = parseBf('bfLtcl');
+  const bfIntraday = parseBf('bfIntraday');
+  const bfFno = parseBf('bfFno');
+  const hasOverride =
+    bfStcl.paise !== undefined ||
+    bfLtcl.paise !== undefined ||
+    bfIntraday.paise !== undefined ||
+    bfFno.paise !== undefined;
+  const broughtForward: Partial<BroughtForwardLosses> | null = hasOverride
+    ? {
+        ...(bfStcl.paise !== undefined ? { stcl: bfStcl.paise } : {}),
+        ...(bfLtcl.paise !== undefined ? { ltcl: bfLtcl.paise } : {}),
+        ...(bfIntraday.paise !== undefined ? { intradayLoss: bfIntraday.paise } : {}),
+        ...(bfFno.paise !== undefined ? { fnoLoss: bfFno.paise } : {}),
+      }
+    : null;
+
   const askedFy = Number(one('fy'));
   const fy = Number.isInteger(askedFy) && fyValues.includes(askedFy) ? askedFy : currentFy;
 
@@ -114,16 +144,28 @@ export async function getCapitalGainsData(
   const report = computeCapitalGains(profileAssets, profileTxns, {
     from,
     to,
+    fyStartMonth: startMonth,
     platformKey,
     taxCategory,
     includeProvisional,
     slabRatePct,
     asOf: nowDate,
+    broughtForward,
   });
 
   const fyLabel = `FY ${financialYearLabel(fy, startMonth)}`;
   return {
-    filters: { fy, platformKey, taxCategory, includeProvisional, slabRatePct },
+    filters: {
+      fy,
+      platformKey,
+      taxCategory,
+      includeProvisional,
+      slabRatePct,
+      bfStcl: bfStcl.raw,
+      bfLtcl: bfLtcl.raw,
+      bfIntraday: bfIntraday.raw,
+      bfFno: bfFno.raw,
+    },
     fyOptions: fyValues.map((value) => ({
       value,
       label: `FY ${financialYearLabel(value, startMonth)}`,

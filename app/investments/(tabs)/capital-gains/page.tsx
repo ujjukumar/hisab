@@ -1,13 +1,14 @@
 import { requireProfilePage } from '@/lib/auth/session';
 import { ButtonLink } from '@/components/Button/Button';
 import { CapitalGainsView } from '@/components/CapitalGains/CapitalGainsTables';
-import { SelectField } from '@/components/Field/Field';
+import { SelectField, TextField } from '@/components/Field/Field';
 import { FilterForm } from '@/components/TransactionFilters/TransactionFilters';
 import {
   ASSET_TAX_CATEGORIES,
   SLAB_RATE_OPTIONS,
   TAX_CATEGORY_LABELS,
 } from '@/lib/domain/capitalGains';
+import { formatINR } from '@/lib/domain/format';
 import { getCapitalGainsData } from '@/lib/queries/capitalGains';
 
 export default async function CapitalGainsPage({
@@ -25,6 +26,15 @@ export default async function CapitalGainsPage({
   if (filters.taxCategory) exportParams.set('cat', filters.taxCategory);
   if (!filters.includeProvisional) exportParams.set('provisional', '0');
   if (filters.slabRatePct !== null) exportParams.set('slab', String(filters.slabRatePct));
+  if (filters.bfStcl) exportParams.set('bfStcl', filters.bfStcl);
+  if (filters.bfLtcl) exportParams.set('bfLtcl', filters.bfLtcl);
+  if (filters.bfIntraday) exportParams.set('bfIntraday', filters.bfIntraday);
+  if (filters.bfFno) exportParams.set('bfFno', filters.bfFno);
+
+  const hasBfOverride = Boolean(
+    filters.bfStcl || filters.bfLtcl || filters.bfIntraday || filters.bfFno,
+  );
+  const { totals } = report;
 
   return (
     <div className="wrap page-body">
@@ -47,6 +57,10 @@ export default async function CapitalGainsPage({
               cat: filters.taxCategory ?? '',
               provisional: filters.includeProvisional ? '1' : '0',
               slab: filters.slabRatePct !== null ? String(filters.slabRatePct) : '',
+              bfStcl: filters.bfStcl,
+              bfLtcl: filters.bfLtcl,
+              bfIntraday: filters.bfIntraday,
+              bfFno: filters.bfFno,
             }}
           >
             <SelectField label="Financial year" name="fy" defaultValue={String(filters.fy)}>
@@ -97,6 +111,64 @@ export default async function CapitalGainsPage({
                 </option>
               ))}
             </SelectField>
+            <details
+              open={hasBfOverride}
+              style={{
+                width: '100%',
+                border: '1px solid var(--line)',
+                borderRadius: 'var(--radius-inner)',
+                background: 'var(--surface)',
+                padding: 'var(--space-xs) var(--space-sm)',
+              }}
+            >
+              <summary
+                style={{
+                  cursor: 'pointer',
+                  fontSize: 'var(--text-sm)',
+                  fontWeight: 500,
+                  color: 'var(--text-2)',
+                }}
+              >
+                Brought-forward losses override (Schedule CFL, ₹) — leave blank for automatic
+              </summary>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 'var(--space-sm)',
+                  paddingTop: 'var(--space-sm)',
+                }}
+              >
+                <TextField
+                  label={`STCL (auto: ${formatINR(totals.autoBroughtForwardStcl)})`}
+                  name="bfStcl"
+                  inputMode="decimal"
+                  placeholder="Auto"
+                  defaultValue={filters.bfStcl}
+                />
+                <TextField
+                  label={`LTCL (auto: ${formatINR(totals.autoBroughtForwardLtcl)})`}
+                  name="bfLtcl"
+                  inputMode="decimal"
+                  placeholder="Auto"
+                  defaultValue={filters.bfLtcl}
+                />
+                <TextField
+                  label={`Intraday (auto: ${formatINR(totals.autoBroughtForwardIntradayLoss)})`}
+                  name="bfIntraday"
+                  inputMode="decimal"
+                  placeholder="Auto"
+                  defaultValue={filters.bfIntraday}
+                />
+                <TextField
+                  label={`F&O (auto: ${formatINR(totals.autoBroughtForwardFnoLoss)})`}
+                  name="bfFno"
+                  inputMode="decimal"
+                  placeholder="Auto"
+                  defaultValue={filters.bfFno}
+                />
+              </div>
+            </details>
           </FilterForm>
 
           {report.realized.length > 0 && (

@@ -4,6 +4,7 @@ import {
   computeCapitalGains,
   EXEMPTION_112A_NEW,
   EXEMPTION_112A_OLD,
+  inferAssetTaxCategory,
   type CapitalGainAsset,
   type CapitalGainTxn,
 } from '@/lib/domain/capitalGains';
@@ -432,5 +433,147 @@ describe('computeCapitalGains — loss set-off, 112A exemption and estimated tax
     expect(r.totals.fnoTurnover).toBe(500000);
     expect(r.totals.stcg).toBe(0);
     expect(r.totals.ltcg).toBe(0);
+  });
+});
+
+describe('non_equity_etf inference, Schedule CFL/BFLA and mixed platform checks', () => {
+  it('infers international, silver and debt ETFs accurately instead of equity_listed', () => {
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Tech Overseas ETF',
+        symbol: 'MAFANG',
+        type: 'etf',
+        assetClass: 'equity',
+        currency: 'INR',
+      }),
+    ).toBe('non_equity_etf');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Nasdaq 100 ETF',
+        symbol: 'MON100',
+        type: 'etf',
+        assetClass: 'equity',
+        currency: 'INR',
+      }),
+    ).toBe('non_equity_etf');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Silver ETF',
+        symbol: 'SILVERBEES',
+        type: 'etf',
+        assetClass: 'other',
+        currency: 'INR',
+      }),
+    ).toBe('non_equity_etf');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Silver ETF',
+        symbol: 'SILVERIETF',
+        type: 'etf',
+        assetClass: 'gold',
+        currency: 'INR',
+      }),
+    ).toBe('non_equity_etf');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Liquid ETF',
+        symbol: 'LIQUIDBEES',
+        type: 'etf',
+        assetClass: 'equity',
+        currency: 'INR',
+      }),
+    ).toBe('debt_mf');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Equity ETF',
+        symbol: 'NIFTYBEES',
+        type: 'etf',
+        assetClass: 'equity',
+        currency: 'INR',
+      }),
+    ).toBe('equity_listed');
+    expect(
+      inferAssetTaxCategory({
+        name: 'Sample Gold FoF Direct',
+        symbol: 'INF000000099',
+        type: 'mutual_fund',
+        assetClass: 'gold',
+        currency: 'INR',
+      }),
+    ).toBe('gold_physical');
+  });
+
+  it('auto-chains prior-FY STCL into BFLA and preserves Sec 112A equity LTCG exemption', () => {
+    const eqLoss = makeAsset({ id: 10, name: 'Domestic Eq Loss', symbol: 'DOM01' });
+    const eqOld = makeAsset({ id: 11, name: 'Domestic Eq Old', symbol: 'DOM02' });
+    const eqNew = makeAsset({ id: 12, name: 'Domestic Eq New', symbol: 'DOM03' });
+    const intlShort = makeAsset({ id: 13, name: 'Global ETF Short', symbol: 'MAFANG', type: 'etf' });
+    const intlLong = makeAsset({ id: 14, name: 'Global ETF Long', symbol: 'MON100', type: 'etf' });
+    const txns = [
+      // FY 2025-26: STCL ₹1,00,000 + Equity LTCG ₹10,000 -> CYLA nets to ₹90,000 STCL CF.
+      trade(10, '2025-05-01', 'buy', '100', '2000', 0),
+      trade(10, '2025-06-01', 'sell', '100', '1000', 0), // −₹1,00,000 STCL
+      trade(11, '2023-01-01', 'buy', '10', '1000', 0),
+      trade(11, '2025-07-01', 'sell', '10', '2000', 0), // +₹10,000 LTCG
+      // FY 2026-27:
+      // - Slab STCG (intlShort <=12m): ₹20,000
+      // - Equity STCG (eqNew <=12m): ₹10,000
+      // - Other LTCG non-112A (intlLong >12m): ₹80,000
+      // - Equity LTCG 112A (eqNew >12m): ₹1,00,000 (MUST stay protected by ₹1.25L exemption!)
+      trade(13, '2026-01-01', 'buy', '100', '100', 0),
+      trade(13, '2026-06-01', 'sell', '100', '300', 0), // +₹20,000 slab_stcg
+      trade(12, '2026-02-01', 'buy', '100', '100', 0),
+      trade(12, '2026-06-01', 'sell', '100', '200', 0), // +₹10,000 equity_stcg_20
+      trade(14, '2024-05-01', 'buy', '100', '200', 0),
+      trade(14, '2026-08-01', 'sell', '100', '1000', 0), // +₹80,000 other_ltcg_12_5
+      trade(11, '2024-05-01', 'buy', '100', '500', 0),
+      trade(11, '2026-08-01', 'sell', '100', '1500', 0), // +₹1,00,000 equity_ltcg_12_5
+    ];
+
+    // With slab rate unset, slab_stcg is STILL shielded ahead of equity_stcg_20.
+    // Auto BF STCL = ₹90,000:
+    //   slab_stcg ₹20,000 -> ₹0 (₹70k left)
+    //   equity_stcg_20 ₹10,000 -> ₹0 (₹60k left)
+    //   other_ltcg_12_5 ₹80,000 -> ₹20,000 taxable @ 12.5% = ₹2,500 (+4% cess ₹100 = ₹2,600)
+    //   equity_ltcg_12_5 ₹1,00,000 -> fully exempt under ₹1.25L (₹25k headroom left!)
+    const r = computeCapitalGains([eqLoss, eqOld, eqNew, intlShort, intlLong], txns, {
+      from: '2026-04-01',
+      to: '2027-03-31',
+    });
+    expect(r.totals.autoBroughtForwardStcl).toBe(9000000);
+    expect(r.totals.broughtForwardStcl).toBe(9000000);
+    expect(r.totals.exemptionUsed).toBe(10000000);
+    expect(r.totals.exemptionRemaining).toBe(2500000);
+    expect(r.totals.carryForwardStcl).toBe(0);
+    expect(r.totals.totalTaxBeforeCess).toBe(250000);
+    expect(r.totals.cess).toBe(10000);
+    expect(r.totals.totalEstimatedTax).toBe(260000);
+
+    // Explicit override replaces auto BF STCL.
+    const rOverride = computeCapitalGains([eqLoss, eqOld, eqNew, intlShort, intlLong], txns, {
+      from: '2026-04-01',
+      to: '2027-03-31',
+      broughtForward: { stcl: 11000000 }, // ₹1,10,000 wipes out all non-exempt buckets
+    });
+    expect(rOverride.totals.broughtForwardStcl).toBe(11000000);
+    expect(rOverride.totals.totalEstimatedTax).toBe(0);
+    expect(rOverride.totals.exemptionUsed).toBe(10000000);
+  });
+
+  it('flags assets mixing Dhan and non-Dhan rows without an explicit platform label', () => {
+    const a = makeAsset({ id: 20, name: 'Mixed Co', accountRef: null });
+    const txns = [
+      trade(20, '2026-01-01', 'buy', '10', '100', 0, { source: 'dhan', externalId: '123:order:1' }),
+      trade(20, '2026-01-01', 'sell', '10', '110', 0, { source: null }),
+    ];
+    const r = computeCapitalGains([a], txns);
+    expect(r.mixedPlatformAssets).toEqual([{ assetId: 20, assetName: 'Mixed Co' }]);
+
+    const fixed = computeCapitalGains(
+      [a],
+      txns.map((t) => ({ ...t, platform: 'Dhan' })),
+    );
+    expect(fixed.mixedPlatformAssets).toEqual([]);
+    expect(fixed.realized[0]!.gainType).toBe('intraday');
   });
 });

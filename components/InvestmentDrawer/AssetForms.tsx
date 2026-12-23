@@ -87,7 +87,13 @@ export function AssetFields({
         {...describe('taxCategory')}
       >
         <option value="">
-          Automatic ({TAX_CATEGORY_LABELS[inferAssetTaxCategory({ type, assetClass: asset?.assetClass ?? defaultAssetClass(type), currency: asset?.currency ?? 'INR' })]})
+          Automatic ({TAX_CATEGORY_LABELS[inferAssetTaxCategory({
+            name: asset?.name ?? '',
+            symbol: asset?.symbol ?? null,
+            type,
+            assetClass: asset?.assetClass ?? defaultAssetClass(type),
+            currency: asset?.currency ?? 'INR',
+          })]})
         </option>
         {ASSET_TAX_CATEGORIES.map((c) => (
           <option key={c} value={c}>

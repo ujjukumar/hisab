@@ -293,6 +293,7 @@ export const assets = sqliteTable(
     taxCategory: text('tax_category', {
       enum: [
         'equity_listed',
+        'non_equity_etf',
         'debt_mf',
         'gold_etf',
         'gold_physical',

@@ -328,6 +328,13 @@ export function CapitalGainsView({
     totals.carryForwardFnoLoss > 0 && `F&O ${formatINR(totals.carryForwardFnoLoss)}`,
   ].filter(Boolean);
 
+  const bfParts = [
+    totals.broughtForwardStcl > 0 && `STCL ${formatINR(totals.broughtForwardStcl)}`,
+    totals.broughtForwardLtcl > 0 && `LTCL ${formatINR(totals.broughtForwardLtcl)}`,
+    totals.broughtForwardIntradayLoss > 0 && `Intraday ${formatINR(totals.broughtForwardIntradayLoss)}`,
+    totals.broughtForwardFnoLoss > 0 && `F&O ${formatINR(totals.broughtForwardFnoLoss)}`,
+  ].filter(Boolean);
+
   return (
     <div className="stack">
       <div className={styles.summaryGrid}>
@@ -390,8 +397,34 @@ export function CapitalGainsView({
       {(report.unmatchedSells.length > 0 ||
         totals.provisionalCount > 0 ||
         report.reviewAssets.length > 0 ||
+        report.mixedPlatformAssets.length > 0 ||
+        bfParts.length > 0 ||
         carryParts.length > 0) && (
         <div className={styles.notices} role="region" aria-label="Tax calculation notes">
+          {bfParts.length > 0 && (
+            <div className={styles.notice}>
+              <span className={styles.noticeTitle}>Brought-forward losses applied (Schedule BFLA)</span>
+              <span>
+                {bfParts.join(' · ')}. Set off against highest-tax non-exempt buckets first, keeping
+                the {formatINR(totals.exemptionLimit)} Sec 112A equity LTCG exemption untouched.
+              </span>
+            </div>
+          )}
+
+          {report.mixedPlatformAssets.length > 0 && (
+            <div className={styles.notice}>
+              <span className={styles.noticeTitle}>
+                Set platform on {report.mixedPlatformAssets.length} mixed-source investment
+                {report.mixedPlatformAssets.length === 1 ? '' : 's'}
+              </span>
+              <span>
+                These have both Dhan-synced and manual/imported trades without an explicit platform
+                name, so same-day trades across them will not pair as intraday until you set{' '}
+                <strong>Platform or broker</strong>:{' '}
+                {report.mixedPlatformAssets.map((a) => a.assetName).join(', ')}.
+              </span>
+            </div>
+          )}
           {report.unmatchedSells.length > 0 && (
             <div className={styles.notice}>
               <span className={styles.noticeTitle}>
